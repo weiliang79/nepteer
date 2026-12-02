@@ -2,11 +2,21 @@
 
 ## Mission
 
-Nepteer is an independently implemented, open-source-oriented Windows handheld companion, initially targeting the **Steam Deck LCD running Windows 11**. It aims to provide SteamOS-inspired system telemetry, quick controls, input mapping, power/fan profiles, and a controller-friendly Quick Access Menu. **The current milestone is Step 6B.9, Steam Deck Tools GPU display reconciliation; Decision C records the bounded compiled-path mismatch; corrected screenshots show CPU temperature and no GPU temperature.**
+Nepteer is an independently implemented, open-source-oriented Windows handheld companion, initially targeting the **Steam Deck LCD running Windows 11**. It aims to provide SteamOS-inspired system telemetry, quick controls, input mapping, power/fan profiles, and a controller-friendly Quick Access Menu. **The current milestone is Step 6C, battery telemetry resilience design; Decision A specifies bounded identity isolation for a separately authorized Step 6C.1 implementation. Production behavior is unchanged; corrected Step 6B.9 evidence confirms no GPU temperature.**
 
 Repository: https://github.com/weiliang79/nepteer
 
-## Current milestone: Step 6B.9 — GPU temperature display reconciliation
+## Step 6C — Battery telemetry resilience design
+
+**Decision A — bounded architecture specified for separately authorized implementation.** The [design and acceptance contract](docs/decisions/step-6c-battery-telemetry-resilience.md) confirms that the current sequential Windows power/WMI snapshot can withhold completed battery data while optional identity has not returned. Proposed Alternative B keeps one session-wide identity attempt on a dedicated thread, zero identity wait, no queued identity work, at most two submitted/running power tasks and no power admission wait queue. A blocked identity operation remains occupied without replacement; subsequent battery reads do not depend on it. One successful normalized Windows identity entry may be reused for the session; failure/empty results stop further identity admission until restart. No battery cache, polling or native cancellation claim.
+
+Research baseline is merged Step 6B.9 / [PR #20](https://github.com/weiliang79/nepteer/pull/20), `9a268a788581905ddb6cfab3b695c3b283c41cbf`, with actual successful main push [Desktop CI 46875001894](https://github.com/weiliang79/nepteer/actions/runs/46875001894). Work on `research/battery-telemetry-resilience`; commit/push validated documentation and only the exact ordinary-CI branch filter. Do not merge automatically. Production implementation, DTOs/bindings, dependencies/lockfiles, permissions, manifests, installer identity/privileges, controller/QAM/preferences and manual diagnostic triggers/refs remain unchanged. A blocked power call and total shutdown remain outside the proposed WMI-isolation guarantee.
+
+Step 6B is closed: corrected screenshots show CPU 65.0°C/63.8°C, no GPU temperature and unavailable fan RPM; earlier successful GPU-temperature claims remain superseded. Preserve Step 6B.9 evidence unchanged. CPU/GPU/fan remain deferred and production null/false. No Step 6B.10, repeated hash comparison, new screenshots, monitor survey, WMI research query, probe or physical execution. Step 6B.2 stays unmerged and is not imported. Preserve Step 5D desktop-only/pass-through, Step 5F press-edge-only and exact-true/manual-only Slow Refresh, with normal output restored after verification.
+
+Exactly one next milestone: **Step 6C.1, narrowly scoped battery telemetry resilience implementation, only after separate explicit approval**. Its scope is the selected native contract, internal provider-generation fence, minimal truthful Dashboard retry copy and deterministic C01–C29 acceptance tests, without a new wire schema or dependency. Step 6C itself implements none of these. No physical test is authorized.
+
+## Historical milestone: Step 6B.9 — GPU temperature display reconciliation
 
 Work on `research/steam-deck-tools-gpu-temperature-display` from merged main `491e25e81d1fb42c5970d53821a6240d7a24b917`, Step 6B.8 / [PR #19](https://github.com/weiliang79/nepteer/pull/19). Predecessor branch commit `4b6e7816badf44c7bcd534ade00061058126c0f5` matches its remote; main contains its research. Baseline [post-merge CI](https://github.com/weiliang79/nepteer/actions/runs/46858408790) passed on that exact SHA, separately from the successful predecessor-branch CI. Follow the [6B.9 decision](docs/decisions/step-6b9-steam-deck-tools-gpu-display-reconciliation.md). Commit/push validated research and only the exact ordinary-CI branch filter; do not merge automatically.
 
