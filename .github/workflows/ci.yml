@@ -21,6 +21,7 @@ on:
         research/adlx-rust-integration-clearance,
         research/standalone-gpu-telemetry-alternatives,
         research/steam-deck-tools-gpu-temperature-path,
+        research/steam-deck-tools-gpu-temperature-display,
         feat/qam-navigation-ux,
         feat/qam-interaction-refinements,
         feat/qam-functional-settings,

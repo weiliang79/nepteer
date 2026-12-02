@@ -1,6 +1,18 @@
 # Nepteer · v0.5.0-alpha.2
 
-## Step 6B.8 — Steam Deck Tools GPU temperature path
+## Step 6B.9 — GPU display reconciliation
+
+**Decision C — bounded to the inspected ordinary official GPU_T path.** The supplied screenshots reconcile the presentation: CPU is 65.0°C in Detail and 63.8°C in Full; neither displays GPU temperature, and both show unavailable fan RPM. Fan Control v0.7.4 shows Default, `KernelDriversLoaded: False`, blank sensor fields and blank CurrentRPM. The earlier successful-GPU-temperature claim is withdrawn. Compiled `GPU Temperature` versus default `GPU Core` exact-name mismatch and missing-field omission remain established; no applicable rename/fallback or successful physical GPU acquisition is demonstrated. Runtime getter, freshness and standard-user support remain unresolved.
+
+Exactly one recommended next action: defer further GPU-temperature investigation and retain unavailable standalone telemetry. The requested three screenshots have been directly inspected and embedded in the decision; no new screenshot, probe, settings change or hardware execution is requested or authorized.
+
+The user reports all four installed binaries match the official release. Three supplied hashes match exactly; the supplied PerformanceOverlay.dll string has 63 hex characters and omits an F relative to the independently rehashed 64-character reference. The report preserves both strings and distinguishes that transcription correction from a device inspection. No repeated hash request.
+
+Research changes only documentation, the three supplied screenshot evidence files and the exact `research/steam-deck-tools-gpu-temperature-display` ordinary-CI branch filter. Run standard checks, both license inventories, standalone synthetic checks, Markdown/local links/anchors/scope and both QAM output verifiers; restore normal output. Preserve native Windows/macOS packaging and existing extracted manifests, manual triggers/ref authorization, battery, controller/QAM and production null CPU/GPU/fan with false capabilities. No implementation, runtime loading, hardware execution, settings changes, elevation experiment, fan-mode change or third-party implementation reuse.
+
+> Current evidence correction: any earlier successful GPU-temperature display claim in the historical material below is superseded by the Step 6B.9 screenshots. The visible temperatures are CPU-labelled; no GPU temperature is confirmed.
+
+## Historical Step 6B.8 — Steam Deck Tools GPU temperature path
 
 **Decision D** leaves the observed installation’s exact acquisition chain unresolved. The official overlay elevates unconditionally; its kernel-driver option changes runtime behavior, not the process token. LibreHardwareMonitor 0.9.1 has credible ADL temperature branches, but its `GPU Core` sensor differs from the overlay’s `GPU Temperature` lookup. Ordinary-user ADL support is plausible but unverified (classification B); no GPU-specific administrator requirement is established. See the [source/privilege decision](docs/decisions/step-6b8-steam-deck-tools-gpu-temperature-path.md).
 

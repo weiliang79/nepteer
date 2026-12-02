@@ -1,4 +1,20 @@
-# Step 6B.8 — Observation recorded; no new physical test authorized
+# Step 6B.9 — GPU display reconciliation; no new physical execution
+
+Branch `research/steam-deck-tools-gpu-temperature-display` starts from merged Step 6B.8 main `491e25e81d1fb42c5970d53821a6240d7a24b917` ([PR #19](https://github.com/weiliang79/nepteer/pull/19)); [baseline CI](https://github.com/weiliang79/nepteer/actions/runs/46858408790) passed on that exact SHA, separately from [successful predecessor-branch CI](https://github.com/weiliang79/nepteer/actions/runs/46157346133). See the [report](decisions/step-6b9-steam-deck-tools-gpu-display-reconciliation.md).
+
+**Decision C — bounded to the inspected ordinary official GPU_T path.** The supplied screenshots reconcile the presentation: CPU is 65.0°C in Detail and 63.8°C in Full; neither displays GPU temperature, and both show unavailable fan RPM. Fan Control v0.7.4 shows Default, `KernelDriversLoaded: False`, blank sensor fields and blank CurrentRPM. The earlier successful-GPU-temperature claim is withdrawn. Compiled `GPU Temperature` versus default `GPU Core` exact-name mismatch and missing-field omission remain established; no applicable rename/fallback or successful physical GPU acquisition is demonstrated. Runtime getter, freshness and standard-user support remain unresolved.
+
+Current screenshot observations are the CPU-labelled temperatures, absent GPU temperature, unavailable fan RPM and Default/False/blank Fan Control fields above. Device context, administrator prompt, installed 0.7.4 and reported match of four files remain user reports; the earlier successful-GPU-temperature claim is withdrawn. The agent inspected supplied images, not the device. Three hashes are exact textual matches; PerformanceOverlay.dll's supplied 63-character string omits F. The report independently verifies the corrected reference against Step 6B.8 and the official archive without claiming a fourth literal match or asking for another comparison. No loaded AMD DLL, runtime getter, sensor object, freshness or standard-user support is established.
+
+Exactly one recommended next action: defer further GPU-temperature investigation and retain unavailable standalone telemetry. The requested three screenshots have been directly inspected and embedded in the decision; no new screenshot, probe, settings change or hardware execution is requested or authorized.
+
+No new sensor diagnostic, hardware execution, fan-mode/driver/configuration change or elevated retry. No third-party implementation is copied/adapted. Production battery, unavailable CPU/GPU/fan, QAM/controller, bindings, dependencies, permissions and installer privileges are unchanged. All standard checks, inventories, standalone synthetic checks, documentation/scope and both QAM modes are required, with normal output restored. Final native CI/packaging/extracted-manifest evidence belongs in the delivery report. Historical text below keeps its original evidentiary context, including earlier pending provenance language.
+
+---
+
+> Current evidence correction: any earlier successful GPU-temperature display claim in the historical material below is superseded by the Step 6B.9 screenshots. The visible temperatures are CPU-labelled; no GPU temperature is confirmed.
+
+# Historical Step 6B.8 — Observation recorded; no new physical test authorized
 
 The [source/privilege report](decisions/step-6b8-steam-deck-tools-gpu-temperature-path.md) preserves the user’s Steam Deck LCD / Windows 11 / Custom APU 0405 / AMD 31.0.21020.1014 observations: GPU temperature is visible in Performance Overlay with Use Kernel Drivers disabled, and launch requests elevation. The user subsequently confirmed installed Steam Deck Tools version 0.7.4; no installed file hashes or successful getter are known. These are user reports, not new agent hardware tests. **Decision D** leaves the observed installation’s exact acquisition chain unresolved. The official overlay elevates unconditionally; its kernel-driver option changes runtime behavior, not the process token. LibreHardwareMonitor 0.9.1 has credible ADL temperature branches, but its `GPU Core` sensor differs from the overlay’s `GPU Temperature` lookup. Ordinary-user ADL support is plausible but unverified (classification B); no GPU-specific administrator requirement is established.
 
