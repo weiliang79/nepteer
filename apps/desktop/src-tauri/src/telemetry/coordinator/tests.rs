@@ -247,6 +247,11 @@ fn c06_c08_c20_c24_c27_two_actual_tasks_keep_permits_after_caller_abandonment() 
     let (entered, ready) = mpsc::channel();
     let (done, drained) = mpsc::channel();
     let mut a = adapters();
+    let identity_gate = gate.clone();
+    a.identity = Arc::new(move || {
+        identity_gate.wait();
+        identity()
+    });
     a.power = Arc::new(move || {
         entered.send(()).unwrap();
         worker_gate.wait();
@@ -285,6 +290,8 @@ fn c06_c08_c20_c24_c27_two_actual_tasks_keep_permits_after_caller_abandonment() 
         Some("Steam Deck LCD (simulated)")
     );
     assert_eq!(count(&s.coordinator), 2);
+    assert!(matches!(s.coordinator.observe(), Identity::Running));
+    let delivered_mock = serde_json::to_string(&value).unwrap();
     gate.release();
     // Notification was deliberately never delivered: native authority suffices.
     assert_eq!(
@@ -296,6 +303,8 @@ fn c06_c08_c20_c24_c27_two_actual_tasks_keep_permits_after_caller_abandonment() 
     assert_eq!(count(&s.coordinator), 0);
     finish_identity(&s.coordinator);
     assert!(matches!(s.coordinator.observe(), Identity::Ready(_)));
+    assert_eq!(serde_json::to_string(&value).unwrap(), delivered_mock);
+    assert_eq!(read(&s).unwrap().source, DataSource::Mock);
 }
 
 #[test]
@@ -868,6 +877,19 @@ fn c18_terminal_query_failure_never_retries_across_provider_changes_or_refreshes
         new_session.coordinator.observe(),
         Identity::NotStarted
     ));
+    let (mock, _) = new_session.select(Some(ProviderMode::Mock)).unwrap();
+    assert_eq!(
+        tauri::async_runtime::block_on(new_session.read(mock))
+            .unwrap()
+            .source,
+        DataSource::Mock
+    );
+    assert_eq!(count(&new_session.coordinator), 0);
+    assert!(matches!(
+        new_session.coordinator.observe(),
+        Identity::NotStarted
+    ));
+    new_session.select(Some(ProviderMode::Auto)).unwrap();
     start_and_finish(&new_session);
     assert!(matches!(
         new_session.coordinator.observe(),
