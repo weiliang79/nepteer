@@ -12,6 +12,8 @@ Explicitly authorized implementation under the unchanged [Step 6C contract](docs
 
 The user explicitly amended the frontend scope: remove only the Dashboard provider selector's loading disablement so Mock remains selectable during pending Windows work. Retain layout/options/main-only authority, disabled manual Refresh and effect cleanup; add deterministic late-success/failure/finalizer tests and native saturation evidence. See the [implementation record](docs/decisions/step-6c1-battery-telemetry-resilience-implementation.md).
 
+The user separately approved one additional ordinary-CI line: `matrix.os: [macos-latest, windows-latest]` → `[macos-26-intel, windows-latest]`, following a hosted arm64 capacity cancellation before any macOS step ran. Preserve every validation/packaging step and all triggers/permissions/manual workflow authorization. Report macOS x64 CI separately from the passing local macOS ARM build.
+
 Preserve wire schema/bindings, dependencies/lockfiles, battery conversion, mock samples, permissions/manifests/installer privileges, version, controller/HID/QAM/preferences and manual diagnostic triggers/refs. Add only this exact branch to ordinary CI. Step 6B stays closed; no sensor research or physical execution. Retain Step 5D desktop-only/pass-through, Step 5F press-edge-only and exact-true/manual-only Slow Refresh; restore normal output. No battery cache, polling, retries or native cancellation/bounded total shutdown claim. Physical acceptance needs separate authorization. Historical restrictions below describe their original milestones.
 
 ## Historical milestone: Step 6C — Battery telemetry resilience design

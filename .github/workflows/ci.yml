@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       VITE_ENABLE_QAM_FOCUS_DIAGNOSTICS: "false"
