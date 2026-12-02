@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import * as physical from "./lib/physical-shortcut";
@@ -203,7 +203,7 @@ test("live Windows source, identity and battery render with unsupported sensors"
     screen.getByText(/discharging · Windows power status/),
   ).toBeInTheDocument();
 });
-test("Windows errors and unknown identity stay unavailable without mock fallback; refresh retries", async () => {
+test("Windows errors and unknown identity stay unavailable without mock fallback; refresh reads battery again", async () => {
   const user = userEvent.setup();
   vi.mocked(getTelemetry)
     .mockResolvedValueOnce({
@@ -220,6 +220,11 @@ test("Windows errors and unknown identity stay unavailable without mock fallback
     await screen.findByRole("heading", { name: "Unknown model" }),
   ).toBeInTheDocument();
   expect(screen.getByText("Manufacturer: Unknown")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /Refresh snapshot reads battery again; device information may remain unavailable for this session/,
+    ),
+  ).toBeInTheDocument();
   expect(screen.getByText(/GetSystemPowerStatus failed/)).toBeInTheDocument();
   expect(screen.queryByText("78 %")).not.toBeInTheDocument();
   expect(screen.queryByText("MOCK DATA")).not.toBeInTheDocument();
@@ -412,4 +417,99 @@ test("external preference updates change dashboard selections and supported temp
     theme: "dark",
     unit: "fahrenheit",
   });
+});
+
+test("optional identity appears only on a requested snapshot and preserves voluntary focus", async () => {
+  const user = userEvent.setup();
+  vi.mocked(getTelemetry)
+    .mockResolvedValueOnce({
+      ...liveFixture,
+      device: { ...liveFixture.device, manufacturer: null, model: null },
+      issues: [
+        "Device: manufacturer/model unavailable; acquisition may still be in progress.",
+      ],
+    })
+    .mockResolvedValue(liveFixture);
+  render(<App />);
+  await screen.findByRole("heading", { name: "Unknown model" });
+  expect(getTelemetry).toHaveBeenCalledTimes(1);
+  const refresh = screen.getByRole("button", { name: "Refresh snapshot" });
+  await user.click(refresh);
+  expect(
+    await screen.findByRole("heading", { name: "Jupiter" }),
+  ).toBeInTheDocument();
+  expect(getTelemetry).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveFocus();
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+for (const outcome of ["success", "failure"] as const) {
+  test(`provider selection stays available during pending Windows work; late ${outcome} cannot overwrite Mock`, async () => {
+    const windows = deferred<Snapshot>();
+    const mock = deferred<Snapshot>();
+    const user = userEvent.setup();
+    vi.mocked(getTelemetry)
+      .mockReturnValueOnce(windows.promise)
+      .mockReturnValueOnce(mock.promise);
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Reading…" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /Settings/ }));
+    const selector = screen.getByLabelText("Telemetry provider");
+    expect(selector).toBeEnabled();
+    await user.selectOptions(selector, "mock");
+    expect(getTelemetry).toHaveBeenLastCalledWith("mock");
+    expect(getTelemetry).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      if (outcome === "success") windows.resolve(liveFixture);
+      else windows.reject("Windows worker failed");
+    });
+    // An old finalizer cannot clear the newer pending request.
+    await user.click(screen.getByRole("button", { name: /Dashboard/ }));
+    expect(screen.getByRole("button", { name: "Reading…" })).toBeDisabled();
+    expect(screen.queryByText("78 %")).not.toBeInTheDocument();
+    expect(screen.queryByText("Windows worker failed")).not.toBeInTheDocument();
+    await act(async () => mock.resolve({ ...fixture, batteryPercent: 42 }));
+    expect(await screen.findByText("42 %")).toBeInTheDocument();
+    expect(screen.getAllByText("MOCK DATA")).toHaveLength(2);
+    expect(screen.queryByText("Jupiter")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Refresh snapshot" }),
+    ).toBeEnabled();
+  });
+}
+
+test("late Windows success after Mock delivery cannot replace Mock; returning Auto reports native busy", async () => {
+  const windows = deferred<Snapshot>();
+  const user = userEvent.setup();
+  vi.mocked(getTelemetry)
+    .mockReturnValueOnce(windows.promise)
+    .mockResolvedValueOnce({ ...fixture, batteryPercent: 42 })
+    .mockRejectedValueOnce("Telemetry is busy; try refreshing.");
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: /Settings/ }));
+  await user.selectOptions(screen.getByLabelText("Telemetry provider"), "mock");
+  await waitFor(() =>
+    expect(screen.getByText("Data source: MOCK DATA")).toBeInTheDocument(),
+  );
+  await act(async () => windows.resolve(liveFixture));
+  expect(screen.getByText("Data source: MOCK DATA")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /Dashboard/ }));
+  expect(screen.getByText("42 %")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /Settings/ }));
+  await user.selectOptions(screen.getByLabelText("Telemetry provider"), "auto");
+  await user.click(screen.getByRole("button", { name: /Dashboard/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Telemetry is busy; try refreshing.",
+  );
+  expect(screen.queryByText("42 %")).not.toBeInTheDocument();
+  expect(screen.queryByText("78 %")).not.toBeInTheDocument();
 });

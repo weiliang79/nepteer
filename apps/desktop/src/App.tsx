@@ -249,8 +249,9 @@ export default function App() {
                           ))}
                         </ul>
                         <p>
-                          Use Refresh snapshot to retry. The provider has not
-                          changed.
+                          Refresh snapshot reads battery again; device
+                          information may remain unavailable for this session.
+                          The provider has not changed.
                         </p>
                       </div>
                     </div>
@@ -466,7 +467,6 @@ export default function App() {
                   Telemetry provider
                   <select
                     value={mode}
-                    disabled={loading}
                     onChange={(event) =>
                       selectMode(event.target.value as ProviderMode)
                     }

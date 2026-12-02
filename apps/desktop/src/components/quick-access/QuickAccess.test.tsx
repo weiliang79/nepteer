@@ -1425,3 +1425,55 @@ test("Back from a different top-level control collapses Settings and restores it
     screen.queryByRole("button", { name: "Light" }),
   ).not.toBeInTheDocument();
 });
+
+test("native superseded error before delayed provider notification never displays old Windows data", async () => {
+  const old = deferred<Snapshot>();
+  vi.mocked(getTelemetry)
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValue({
+      ...fixture,
+      source: "mock",
+      batteryPercent: 42,
+    });
+  render(<QuickAccess />);
+  await waitFor(() => expect(getTelemetry).toHaveBeenCalledTimes(1));
+  await act(async () =>
+    old.reject("Telemetry request was superseded by a provider change."),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("superseded");
+  expect(screen.queryByText("78 %")).not.toBeInTheDocument();
+  await act(async () => providerChanged());
+  expect(await screen.findByText("42 %")).toBeInTheDocument();
+  expect(screen.queryByText("78 %")).not.toBeInTheDocument();
+});
+
+test("same-provider newest response wins even when its wall clock goes backward", async () => {
+  const older = deferred<Snapshot>();
+  const newer = deferred<Snapshot>();
+  vi.mocked(getTelemetry)
+    .mockReturnValueOnce(older.promise)
+    .mockReturnValueOnce(newer.promise);
+  render(<QuickAccess />);
+  await waitFor(() => expect(getTelemetry).toHaveBeenCalledTimes(1));
+  await act(async () => providerChanged());
+  await waitFor(() => expect(getTelemetry).toHaveBeenCalledTimes(2));
+  await act(async () =>
+    newer.resolve({ ...fixture, batteryPercent: 31, capturedAtUnixMs: 100 }),
+  );
+  expect(await screen.findByText("31 %")).toBeInTheDocument();
+  await act(async () =>
+    older.resolve({ ...fixture, batteryPercent: 99, capturedAtUnixMs: 200 }),
+  );
+  expect(screen.getByText("31 %")).toBeInTheDocument();
+  expect(screen.queryByText("99 %")).not.toBeInTheDocument();
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}

@@ -23,6 +23,7 @@ on:
         research/steam-deck-tools-gpu-temperature-path,
         research/steam-deck-tools-gpu-temperature-display,
         research/battery-telemetry-resilience,
+        feat/battery-telemetry-resilience,
         feat/qam-navigation-ux,
         feat/qam-interaction-refinements,
         feat/qam-functional-settings,

@@ -1,10 +1,9 @@
 pub mod neptune;
 pub mod quick_access;
 pub mod telemetry;
-use std::sync::Mutex;
+use std::sync::Arc;
 use tauri::{Emitter, Manager};
-struct SessionMode(Mutex<ProviderMode>);
-use telemetry::{provider_for, ProviderMode, Snapshot};
+use telemetry::{coordinator::Session, ProviderMode, Snapshot};
 
 #[tauri::command]
 async fn get_telemetry<R: tauri::Runtime>(
@@ -15,23 +14,12 @@ async fn get_telemetry<R: tauri::Runtime>(
     if mode.is_some() && window.label() != "main" {
         return Err("Only the dashboard may select the telemetry provider.".into());
     }
-    let selected = {
-        let state = app.state::<SessionMode>();
-        let mut selected = state
-            .0
-            .lock()
-            .map_err(|_| "Provider session is unavailable.")?;
-        if let Some(mode) = mode {
-            if *selected != mode {
-                *selected = mode;
-                let _ = app.emit_to(quick_access::LABEL, "provider-changed", ());
-            }
-        }
-        *selected
-    };
-    tauri::async_runtime::spawn_blocking(move || provider_for(selected).snapshot())
-        .await
-        .map_err(|_| "Telemetry worker failed; try refreshing.".to_string())?
+    let session = app.state::<Arc<Session>>().inner().clone();
+    let (selected, changed) = session.select(mode)?;
+    if changed {
+        let _ = app.emit_to(quick_access::LABEL, "provider-changed", ());
+    }
+    session.read(selected).await
 }
 
 async fn qam_operation<R: tauri::Runtime>(
@@ -258,6 +246,7 @@ async fn neptune_shortcut_status<R: tauri::Runtime>(
     app.state::<neptune::Diagnostics>().shortcut_status()
 }
 pub fn request_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    app.state::<Arc<Session>>().coordinator.close();
     let state = app.state::<neptune::Diagnostics>();
     if state.shutdown_complete() {
         app.exit(0);
@@ -271,8 +260,15 @@ pub fn request_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 }
 
 fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    configure_with_session(builder, Arc::new(Session::default()))
+}
+
+fn configure_with_session<R: tauri::Runtime>(
+    builder: tauri::Builder<R>,
+    session: Arc<Session>,
+) -> tauri::Builder<R> {
     builder
-        .manage(SessionMode(Mutex::new(ProviderMode::Auto)))
+        .manage(session)
         .manage(quick_access::State::default())
         .manage(neptune::Diagnostics::default())
         .invoke_handler(tauri::generate_handler![
@@ -337,12 +333,14 @@ pub fn run() {
         .expect("Nepteer could not start");
     app.run(|app, event| {
         if let tauri::RunEvent::ExitRequested { api, .. } = &event {
+            app.state::<Arc<Session>>().coordinator.close();
             if !app.state::<neptune::Diagnostics>().shutdown_complete() {
                 api.prevent_exit();
                 request_exit(app);
             }
         }
         if matches!(event, tauri::RunEvent::Exit) {
+            app.state::<Arc<Session>>().coordinator.close();
             if let Some(shortcuts) =
                 app.try_state::<tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>>()
             {

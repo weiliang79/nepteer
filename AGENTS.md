@@ -2,11 +2,19 @@
 
 ## Mission
 
-Nepteer is an independently implemented, open-source-oriented Windows handheld companion, initially targeting the **Steam Deck LCD running Windows 11**. It aims to provide SteamOS-inspired system telemetry, quick controls, input mapping, power/fan profiles, and a controller-friendly Quick Access Menu. **The current milestone is Step 6C, battery telemetry resilience design; Decision A specifies bounded identity isolation for a separately authorized Step 6C.1 implementation. Production behavior is unchanged; corrected Step 6B.9 evidence confirms no GPU temperature.**
+Nepteer is an independently implemented, open-source-oriented Windows handheld companion, initially targeting the **Steam Deck LCD running Windows 11**. It aims to provide SteamOS-inspired system telemetry, quick controls, input mapping, power/fan profiles, and a controller-friendly Quick Access Menu. **The current milestone is Step 6C.1, explicitly authorized battery telemetry resilience implementation under merged Step 6C Decision A. Physical acceptance remains separately authorized; corrected Step 6B.9 evidence confirms no GPU temperature.**
 
 Repository: https://github.com/weiliang79/nepteer
 
-## Step 6C — Battery telemetry resilience design
+## Step 6C.1 — Battery telemetry resilience implementation
+
+Explicitly authorized implementation under the unchanged [Step 6C contract](docs/decisions/step-6c-battery-telemetry-resilience.md). Work on `feat/battery-telemetry-resilience` from verified PR #21 squash `fd199ae9f4b1b117d96dae0e4bfa3fa2c6284de2`, with successful [post-merge Desktop CI](https://github.com/weiliang79/nepteer/actions/runs/46885445502). Implement the shared two-slot power coordinator, one-shot dedicated identity thread, zero identity wait, bounded session identity cache, checked native provider generation, shutdown closure, minimal Dashboard retry copy and deterministic C01–C29 coverage. Commit/push validated implementation; do not merge automatically.
+
+The user explicitly amended the frontend scope: remove only the Dashboard provider selector's loading disablement so Mock remains selectable during pending Windows work. Retain layout/options/main-only authority, disabled manual Refresh and effect cleanup; add deterministic late-success/failure/finalizer tests and native saturation evidence. See the [implementation record](docs/decisions/step-6c1-battery-telemetry-resilience-implementation.md).
+
+Preserve wire schema/bindings, dependencies/lockfiles, battery conversion, mock samples, permissions/manifests/installer privileges, version, controller/HID/QAM/preferences and manual diagnostic triggers/refs. Add only this exact branch to ordinary CI. Step 6B stays closed; no sensor research or physical execution. Retain Step 5D desktop-only/pass-through, Step 5F press-edge-only and exact-true/manual-only Slow Refresh; restore normal output. No battery cache, polling, retries or native cancellation/bounded total shutdown claim. Physical acceptance needs separate authorization. Historical restrictions below describe their original milestones.
+
+## Historical milestone: Step 6C — Battery telemetry resilience design
 
 **Decision A — bounded architecture specified for separately authorized implementation.** The [design and acceptance contract](docs/decisions/step-6c-battery-telemetry-resilience.md) confirms that the current sequential Windows power/WMI snapshot can withhold completed battery data while optional identity has not returned. Proposed Alternative B keeps one session-wide identity attempt on a dedicated thread, zero identity wait, no queued identity work, at most two submitted/running power tasks and no power admission wait queue. A blocked identity operation remains occupied without replacement; subsequent battery reads do not depend on it. One successful normalized Windows identity entry may be reused for the session; failure/empty results stop further identity admission until restart. No battery cache, polling or native cancellation claim.
 

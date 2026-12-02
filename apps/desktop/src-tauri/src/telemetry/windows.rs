@@ -2,20 +2,20 @@
 //! Conversion helpers also compile in macOS tests; native calls are Windows-only.
 use super::*;
 
-#[cfg(windows)]
-pub struct WindowsProvider;
+pub(super) struct WindowsProvider(pub std::sync::Arc<super::coordinator::Coordinator>);
 
 #[derive(Debug, Clone, Copy)]
-struct PowerReading {
-    ac: u8,
-    flags: u8,
-    percent: u8,
+pub(super) struct PowerReading {
+    pub ac: u8,
+    pub flags: u8,
+    pub percent: u8,
 }
 
-#[derive(Debug, Default)]
-struct DeviceReading {
-    manufacturer: Option<String>,
-    model: Option<String>,
+#[derive(Debug, Default, Clone)]
+pub(super) struct DeviceReading {
+    pub manufacturer: Option<String>,
+    pub model: Option<String>,
+    pub oversized: bool,
 }
 
 struct BatteryReading {
@@ -101,33 +101,68 @@ fn clean_identity(value: Option<String>) -> Option<String> {
     }
 }
 
+#[cfg(test)]
 fn windows_snapshot(
     power: Result<PowerReading, u32>,
     identity: Result<DeviceReading, ()>,
 ) -> Result<Snapshot, String> {
+    snapshot_with_identity(
+        power,
+        match identity {
+            Ok(value) => super::coordinator::Identity::Ready(normalize_identity(value)),
+            Err(()) => super::coordinator::Identity::Failed,
+        },
+        timestamp(),
+    )
+}
+
+pub(super) fn normalize_identity(mut value: DeviceReading) -> DeviceReading {
+    for field in [&mut value.manufacturer, &mut value.model] {
+        *field = clean_identity(field.take());
+        if field.as_ref().is_some_and(|v| v.len() > 1024) {
+            *field = None;
+            value.oversized = true;
+        }
+    }
+    value
+}
+
+pub(super) fn snapshot_with_identity(
+    power: Result<PowerReading, u32>,
+    identity: super::coordinator::Identity,
+    time: Result<u64, String>,
+) -> Result<Snapshot, String> {
+    use super::coordinator::Identity;
     let battery = convert_power(power);
     let mut issues: Vec<String> = battery.issue.into_iter().collect();
-    let device = match identity {
-        Ok(value) => Device {
-            manufacturer: clean_identity(value.manufacturer),
-            model: clean_identity(value.model),
-            platform: "Windows".into(),
-            host_platform: "windows".into(),
-        },
-        Err(()) => {
-            // Never expose arbitrary WMI errors which could contain machine/user identifiers.
-            issues.push("Device: manufacturer/model query failed or returned no result.".into());
-            Device {
-                manufacturer: None,
-                model: None,
-                platform: "Windows".into(),
-                host_platform: "windows".into(),
+    let value = match identity {
+        Identity::Ready(value) | Identity::Empty(value) => {
+            if value.oversized {
+                issues.push(
+                    "Device: oversized manufacturer/model information is unavailable.".into(),
+                );
             }
+            value
         }
+        Identity::Failed => {
+            issues.push("Device: manufacturer/model query failed or returned no result.".into());
+            DeviceReading::default()
+        }
+        Identity::Closed => return Err(super::coordinator::CLOSED.into()),
+        Identity::Running | Identity::NotStarted => {
+            issues.push(super::coordinator::PENDING.into());
+            DeviceReading::default()
+        }
+    };
+    let device = Device {
+        manufacturer: value.manufacturer,
+        model: value.model,
+        platform: "Windows".into(),
+        host_platform: "windows".into(),
     };
     Ok(Snapshot {
         source: DataSource::Windows,
-        captured_at_unix_ms: timestamp()?,
+        captured_at_unix_ms: time?,
         device,
         capabilities: Capabilities {
             battery: true,
@@ -147,7 +182,7 @@ fn windows_snapshot(
 }
 
 #[cfg(windows)]
-fn read_power() -> Result<PowerReading, u32> {
+pub(super) fn read_power() -> Result<PowerReading, u32> {
     use windows_sys::Win32::{
         Foundation::GetLastError,
         System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
@@ -168,7 +203,7 @@ fn read_power() -> Result<PowerReading, u32> {
 }
 
 #[cfg(windows)]
-fn read_device() -> Result<DeviceReading, ()> {
+pub(super) fn read_device() -> Result<DeviceReading, ()> {
     #[derive(Deserialize)]
     #[serde(rename_all = "PascalCase")]
     struct ComputerSystem {
@@ -176,22 +211,38 @@ fn read_device() -> Result<DeviceReading, ()> {
         model: Option<String>,
     }
     // Local ROOT\CIMV2 only. SELECT exactly two non-unique fields, never SELECT *.
-    // The connection is created, used and dropped on this request's blocking worker.
+    // Every interface and enumerator is destroyed here, on the identity thread,
+    // before this function returns and before coordinator publication.
     let connection = wmi::WMIConnection::new().map_err(|_| ())?;
-    let results: Vec<ComputerSystem> = connection
-        .raw_query("SELECT Manufacturer, Model FROM Win32_ComputerSystem")
+    let mut results = connection
+        .exec_query("SELECT Manufacturer, Model FROM Win32_ComputerSystem")
         .map_err(|_| ())?;
-    let value = results.into_iter().next().ok_or(())?;
+    let value: ComputerSystem = first_result(&mut results)?.into_desr().map_err(|_| ())?;
     Ok(DeviceReading {
         manufacturer: value.manufacturer,
         model: value.model,
+        oversized: false,
     })
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
+fn first_result<T, E>(results: &mut impl Iterator<Item = Result<T, E>>) -> Result<T, ()> {
+    results.next().ok_or(())?.map_err(|_| ())
+}
+
+// Non-Windows production selects Mock; synthetic tests inject both adapters.
+#[cfg(not(windows))]
+pub(super) fn read_power() -> Result<PowerReading, u32> {
+    Err(50)
+}
+#[cfg(not(windows))]
+pub(super) fn read_device() -> Result<DeviceReading, ()> {
+    Err(())
+}
+
 impl TelemetryProvider for WindowsProvider {
     fn snapshot(&self) -> Result<Snapshot, String> {
-        windows_snapshot(read_power(), read_device())
+        self.0.snapshot()
     }
 }
 
@@ -267,6 +318,7 @@ mod tests {
             Ok(DeviceReading {
                 manufacturer: Some(" Valve ".into()),
                 model: Some(" Jupiter ".into()),
+                oversized: false,
             }),
         )
         .unwrap();
@@ -287,5 +339,123 @@ mod tests {
         .unwrap();
         assert_eq!(value.battery_percent, Some(Percent(50)));
         assert_eq!(value.device.model, None);
+    }
+}
+
+#[cfg(test)]
+mod first_result_tests {
+    use super::*;
+    #[test]
+    fn c17_no_row_is_failure_and_extra_rows_are_never_consumed() {
+        assert!(first_result(&mut std::iter::empty::<Result<DeviceReading, ()>>()).is_err());
+        let mut calls = 0;
+        let mut rows = std::iter::from_fn(|| {
+            calls += 1;
+            assert_eq!(calls, 1);
+            Some(Ok::<_, ()>(DeviceReading::default()))
+        });
+        assert!(first_result(&mut rows).is_ok());
+        assert_eq!(calls, 1);
+        assert!(
+            first_result(&mut [Err::<DeviceReading, _>("fake-private-error")].into_iter()).is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod power_contract_tests {
+    use super::*;
+    #[test]
+    fn c13_c14_c15_c16_percentage_and_charge_are_independent() {
+        for (raw, percent, status, charge, issue) in [
+            (
+                PowerReading {
+                    ac: 0,
+                    flags: 0,
+                    percent: 0,
+                },
+                Some(Percent(0)),
+                BatteryStatus::Available,
+                ChargeState::Discharging,
+                false,
+            ),
+            (
+                PowerReading {
+                    ac: 1,
+                    flags: 8,
+                    percent: 255,
+                },
+                None,
+                BatteryStatus::Unknown,
+                ChargeState::Charging,
+                false,
+            ),
+            (
+                PowerReading {
+                    ac: 0,
+                    flags: 0,
+                    percent: 255,
+                },
+                None,
+                BatteryStatus::Unknown,
+                ChargeState::Discharging,
+                false,
+            ),
+            (
+                PowerReading {
+                    ac: 1,
+                    flags: 255,
+                    percent: 255,
+                },
+                None,
+                BatteryStatus::Unknown,
+                ChargeState::Unknown,
+                true,
+            ),
+            (
+                PowerReading {
+                    ac: 1,
+                    flags: 128 | 8,
+                    percent: 100,
+                },
+                None,
+                BatteryStatus::NoBattery,
+                ChargeState::Unknown,
+                false,
+            ),
+            (
+                PowerReading {
+                    ac: 1,
+                    flags: 255,
+                    percent: 50,
+                },
+                Some(Percent(50)),
+                BatteryStatus::Available,
+                ChargeState::Unknown,
+                true,
+            ),
+            (
+                PowerReading {
+                    ac: 0,
+                    flags: 16,
+                    percent: 50,
+                },
+                Some(Percent(50)),
+                BatteryStatus::Available,
+                ChargeState::Unknown,
+                true,
+            ),
+        ] {
+            let battery = convert_power(Ok(raw));
+            assert_eq!(
+                (
+                    battery.percent,
+                    battery.status,
+                    battery.charge,
+                    battery.issue.is_some()
+                ),
+                (percent, status, charge, issue)
+            );
+        }
     }
 }

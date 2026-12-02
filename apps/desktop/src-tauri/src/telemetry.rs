@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[cfg(any(windows, test))]
+pub(crate) mod coordinator;
 mod windows;
 use std::time::{SystemTime, UNIX_EPOCH};
 use ts_rs::TS;
@@ -47,14 +47,15 @@ pub fn selected_source(mode: ProviderMode, host_is_windows: bool) -> DataSource 
     }
 }
 
-pub fn provider_for(mode: ProviderMode) -> Box<dyn TelemetryProvider> {
-    #[cfg(windows)]
-    if selected_source(mode, true) == DataSource::Windows {
-        return Box::new(windows::WindowsProvider);
+pub(crate) fn provider_for(
+    mode: ProviderMode,
+    coordinator: std::sync::Arc<coordinator::Coordinator>,
+    host_is_windows: bool,
+) -> Box<dyn TelemetryProvider> {
+    if selected_source(mode, host_is_windows) == DataSource::Windows {
+        return Box::new(windows::WindowsProvider(coordinator));
     }
     // Every non-Windows host deliberately uses the development mock provider.
-    #[cfg(not(windows))]
-    let _ = mode;
     Box::new(MockProvider)
 }
 
@@ -203,18 +204,27 @@ mod tests {
         assert_eq!(selected_source(ProviderMode::Auto, false), DataSource::Mock);
         assert_eq!(selected_source(ProviderMode::Mock, false), DataSource::Mock);
         assert_eq!(
-            provider_for(ProviderMode::Mock).snapshot().unwrap().source,
+            provider_for(
+                ProviderMode::Mock,
+                std::sync::Arc::new(coordinator::Coordinator::default()),
+                cfg!(windows)
+            )
+            .snapshot()
+            .unwrap()
+            .source,
             DataSource::Mock
         );
         #[cfg(not(windows))]
         assert_eq!(
-            provider_for(ProviderMode::Auto).snapshot().unwrap().source,
+            provider_for(
+                ProviderMode::Auto,
+                std::sync::Arc::new(coordinator::Coordinator::default()),
+                false
+            )
+            .snapshot()
+            .unwrap()
+            .source,
             DataSource::Mock
-        );
-        #[cfg(windows)]
-        assert_eq!(
-            provider_for(ProviderMode::Auto).snapshot().unwrap().source,
-            DataSource::Windows
         );
     }
 
