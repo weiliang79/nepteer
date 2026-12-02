@@ -1,6 +1,16 @@
 # Architecture
 
-## Step 6B.8 — Application elevation versus ADL acquisition
+## Step 6B.9 — Sensor identity and presentation boundary
+
+**Decision B — runtime presentation explanation remains plausible, unconfirmed.** Static inspection of the official 0.7.4 assemblies confirms that `GPU_T` requests `GPU Temperature` with case-sensitive equality, while the shipped AMD provider constructs `GPU Core`. The default LHM settings backend cannot supply saved sensor names; no applicable rename or temperature fallback was found. Detail and Full include temperature, omitting it when missing; a GPU label alone is insufficient attribution. Fan Control Default deliberately clears sensor fields and returns before enumeration. See the [display reconciliation decision](decisions/step-6b9-steam-deck-tools-gpu-display-reconciliation.md).
+
+Exactly one recommended next action: provide one existing screenshot of the exact reported in-game overlay, including its complete GPU row and temperature unit/label. This is a request for existing visual evidence, not authorization to launch monitoring, a game or another hardware test, or change any setting.
+
+The user reports all four installed binaries match the official release. Three supplied hashes match exactly; the supplied PerformanceOverlay.dll string has 63 hex characters and omits an F relative to the independently rehashed 64-character reference. The report preserves both strings and distinguishes that transcription correction from a device inspection. No repeated hash request.
+
+Research changes only documentation and the exact `research/steam-deck-tools-gpu-temperature-display` ordinary-CI branch filter. Run standard checks, both license inventories, standalone synthetic checks, Markdown/local links/anchors/scope and both QAM output verifiers; restore normal output. Preserve native Windows/macOS packaging and existing extracted manifests, manual triggers/ref authorization, battery, controller/QAM and production null CPU/GPU/fan with false capabilities. No implementation, runtime loading, hardware execution, settings changes, elevation experiment, fan-mode change or third-party implementation reuse.
+
+## Historical Step 6B.8 — Application elevation versus ADL acquisition
 
 **Decision D** leaves the observed installation’s exact acquisition chain unresolved. The official overlay elevates unconditionally; its kernel-driver option changes runtime behavior, not the process token. LibreHardwareMonitor 0.9.1 has credible ADL temperature branches, but its `GPU Core` sensor differs from the overlay’s `GPU Temperature` lookup. Ordinary-user ADL support is plausible but unverified (classification B); no GPU-specific administrator requirement is established. See the [trace and matrix](decisions/step-6b8-steam-deck-tools-gpu-temperature-path.md).
 

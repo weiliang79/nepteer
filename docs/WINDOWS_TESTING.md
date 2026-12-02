@@ -1,4 +1,18 @@
-# Step 6B.8 — Observation recorded; no new physical test authorized
+# Step 6B.9 — GPU display reconciliation; no new physical execution
+
+Branch `research/steam-deck-tools-gpu-temperature-display` starts from merged Step 6B.8 main `491e25e81d1fb42c5970d53821a6240d7a24b917` ([PR #19](https://github.com/weiliang79/nepteer/pull/19)); [baseline CI](https://github.com/weiliang79/nepteer/actions/runs/46858408790) passed on that exact SHA, separately from [successful predecessor-branch CI](https://github.com/weiliang79/nepteer/actions/runs/46157346133). See the [report](decisions/step-6b9-steam-deck-tools-gpu-display-reconciliation.md).
+
+**Decision B — runtime presentation explanation remains plausible, unconfirmed.** Static inspection of the official 0.7.4 assemblies confirms that `GPU_T` requests `GPU Temperature` with case-sensitive equality, while the shipped AMD provider constructs `GPU Core`. The default LHM settings backend cannot supply saved sensor names; no applicable rename or temperature fallback was found. Detail and Full include temperature, omitting it when missing; a GPU label alone is insufficient attribution. Fan Control Default deliberately clears sensor fields and returns before enumeration.
+
+User observations: numeric GPU temperature over games, visible with Use Kernel Drivers disabled, administrator prompt, blank Fan Control Default fields, installed 0.7.4 and reported match of four files. These are supplied observations, not agent device inspection. Three hashes are exact textual matches; PerformanceOverlay.dll's supplied 63-character string omits F. The report independently verifies the corrected reference against Step 6B.8 and the official archive without claiming a fourth literal match or asking for another comparison. No loaded AMD DLL, runtime getter, sensor object, freshness or standard-user support is established.
+
+Exactly one recommended next action: provide one existing screenshot of the exact reported in-game overlay, including its complete GPU row and temperature unit/label. This is a request for existing visual evidence, not authorization to launch monitoring, a game or another hardware test, or change any setting.
+
+No new sensor diagnostic, hardware execution, fan-mode/driver/configuration change or elevated retry. No third-party implementation is copied/adapted. Production battery, unavailable CPU/GPU/fan, QAM/controller, bindings, dependencies, permissions and installer privileges are unchanged. All standard checks, inventories, standalone synthetic checks, documentation/scope and both QAM modes are required, with normal output restored. Final native CI/packaging/extracted-manifest evidence belongs in the delivery report. Historical text below keeps its original evidentiary context, including earlier pending provenance language.
+
+---
+
+# Historical Step 6B.8 — Observation recorded; no new physical test authorized
 
 The [source/privilege report](decisions/step-6b8-steam-deck-tools-gpu-temperature-path.md) preserves the user’s Steam Deck LCD / Windows 11 / Custom APU 0405 / AMD 31.0.21020.1014 observations: GPU temperature is visible in Performance Overlay with Use Kernel Drivers disabled, and launch requests elevation. The user subsequently confirmed installed Steam Deck Tools version 0.7.4; no installed file hashes or successful getter are known. These are user reports, not new agent hardware tests. **Decision D** leaves the observed installation’s exact acquisition chain unresolved. The official overlay elevates unconditionally; its kernel-driver option changes runtime behavior, not the process token. LibreHardwareMonitor 0.9.1 has credible ADL temperature branches, but its `GPU Core` sensor differs from the overlay’s `GPU Temperature` lookup. Ordinary-user ADL support is plausible but unverified (classification B); no GPU-specific administrator requirement is established.
 

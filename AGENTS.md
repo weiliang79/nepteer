@@ -2,11 +2,25 @@
 
 ## Mission
 
-Nepteer is an independently implemented, open-source-oriented Windows handheld companion, initially targeting the **Steam Deck LCD running Windows 11**. It aims to provide SteamOS-inspired system telemetry, quick controls, input mapping, power/fan profiles, and a controller-friendly Quick Access Menu. **The current milestone is Step 6B.8, Steam Deck Tools GPU temperature acquisition and privilege analysis; Decision D requires installed-build provenance reconciliation before any diagnostic selection.**
+Nepteer is an independently implemented, open-source-oriented Windows handheld companion, initially targeting the **Steam Deck LCD running Windows 11**. It aims to provide SteamOS-inspired system telemetry, quick controls, input mapping, power/fan profiles, and a controller-friendly Quick Access Menu. **The current milestone is Step 6B.9, Steam Deck Tools GPU display reconciliation; Decision B preserves a compiled sensor-name mismatch and unresolved visual attribution.**
 
 Repository: https://github.com/weiliang79/nepteer
 
-## Current milestone: Step 6B.8 — Steam Deck Tools GPU temperature path
+## Current milestone: Step 6B.9 — GPU temperature display reconciliation
+
+Work on `research/steam-deck-tools-gpu-temperature-display` from merged main `491e25e81d1fb42c5970d53821a6240d7a24b917`, Step 6B.8 / [PR #19](https://github.com/weiliang79/nepteer/pull/19). Predecessor branch commit `4b6e7816badf44c7bcd534ade00061058126c0f5` matches its remote; main contains its research. Baseline [post-merge CI](https://github.com/weiliang79/nepteer/actions/runs/46858408790) passed on that exact SHA, separately from the successful predecessor-branch CI. Follow the [6B.9 decision](docs/decisions/step-6b9-steam-deck-tools-gpu-display-reconciliation.md). Commit/push validated research and only the exact ordinary-CI branch filter; do not merge automatically.
+
+**Decision B — runtime presentation explanation remains plausible, unconfirmed.** Static inspection of the official 0.7.4 assemblies confirms that `GPU_T` requests `GPU Temperature` with case-sensitive equality, while the shipped AMD provider constructs `GPU Core`. The default LHM settings backend cannot supply saved sensor names; no applicable rename or temperature fallback was found. Detail and Full include temperature, omitting it when missing; a GPU label alone is insufficient attribution. Fan Control Default deliberately clears sensor fields and returns before enumeration.
+
+Exactly one recommended next action: provide one existing screenshot of the exact reported in-game overlay, including its complete GPU row and temperature unit/label. This is a request for existing visual evidence, not authorization to launch monitoring, a game or another hardware test, or change any setting.
+
+User-reported installed identity is preserved. Independently rehashed official references match Step 6B.8; the prompt's PerformanceOverlay.dll hash is a 63-character transcription missing F, not evidence of a different binary. Do not silently record four literal matches or request another comparison.
+
+Public SDT/LHM source and official binaries may be inspected read-only for factual interoperability research; no copying, translation, adaptation or vendoring of implementation. No executable, dependency/workspace, loader/binding/shim/ABI fixture, SDK or monitoring execution, runtime loading/query, driver/service/helper, UAC bypass/manifest change, direct hardware access, tuning/fan writes, polling/retries or persistent sensor logs. No AMD contact or project-wide license selection. Native acquisition, semantics/freshness, ordinary-user privilege, ABI/cleanup, licensing and trusted loading remain unresolved. CPU/fan deferred; no mandatory external monitor. Step 6B.2 remains unmerged and is not imported.
+
+Preserve production WindowsProvider/get_telemetry and battery, null CPU/GPU/fan and false capabilities, DTOs/bindings/mocks/frontend/preferences, controller/HID/navigation/arming/reader, permissions, installer identity/privileges, manifests/packaging and dependencies/lockfiles. Keep Step 5D desktop-only/pass-through, Step 5F press-edge-only and exact-true/manual-only Slow Refresh unchanged. Run standard checks, both inventories, Markdown/local links/anchors/scope, existing standalone synthetic checks and both QAM output verifiers, restore normal output; verify final native Windows/macOS CI/packaging/extracted manifests. No manual trigger/ref changes or new physical test.
+
+## Historical milestone: Step 6B.8 — Steam Deck Tools GPU temperature path
 
 Work on `research/steam-deck-tools-gpu-temperature-path` from verified main `585031f696623cbc8651e87db836cf91ec27a9fb`, merged Step 6B.7 / [PR #18](https://github.com/weiliang79/nepteer/pull/18). Actual [post-merge Desktop CI 46154118540](https://github.com/weiliang79/nepteer/actions/runs/46154118540) passed on that SHA. Follow the [6B.8 decision](docs/decisions/step-6b8-steam-deck-tools-gpu-temperature-path.md). Commit/push validated research and only the exact ordinary-CI branch filter; do not merge automatically.
 
