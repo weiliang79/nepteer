@@ -1,6 +1,41 @@
-# Step 6C — Battery telemetry resilience design; no new physical execution
+# Step 6C.1 — Battery telemetry resilience implementation; physical acceptance pending
 
-## Step 6C — Battery telemetry resilience design
+## Step 6C.1 — Battery telemetry resilience implementation
+
+Step 6C.1 implements merged Step 6C Decision A. The [implementation record](decisions/step-6c1-battery-telemetry-resilience-implementation.md) maps C01–C29 to deterministic native/IPC/React evidence and records validation separately from physical acceptance. Baseline: PR #21 squash `fd199ae9f4b1b117d96dae0e4bfa3fa2c6284de2`, successful [post-merge Desktop CI](https://github.com/weiliang79/nepteer/actions/runs/46885445502). Branch: `feat/battery-telemetry-resilience`; no automatic merge.
+
+One application-managed coordinator serves both windows and every Windows provider. Two power permits are reserved before executor submission and remain owned by actual operations after caller abandonment or provider changes. Excess Windows requests fail `Telemetry is busy; try refreshing.`; Mock bypasses Windows admission. One dedicated, lazily launched identity thread consumes the session's sole attempt. Snapshot assembly observes identity without waiting. Ready metadata is bounded to 1024 UTF-8 bytes per field and reused only for Windows; empty/failure is terminal until restart. No battery cache, retry timer, polling or persistent identity state.
+
+Checked internal provider generations reject stale success and failure while renderer request fences remain authoritative for same-provider ordering. Shutdown closes admission/publication and detaches identity without joining; existing controller/QAM cleanup barriers remain. Native WMI cancellation, cleanup while blocked, a battery latency maximum and bounded total shutdown are not established. Physical Steam Deck LCD / Windows 11 acceptance remains pending separate authorization.
+
+The explicitly approved frontend amendment keeps the existing provider selector available during pending work so Mock can be chosen; manual Refresh remains disabled while loading. Late Windows responses cannot overwrite the newer request. The Dashboard notice now explains that Refresh reads battery again while device information may remain unavailable for the session. Layout, options, QAM production code and preferences are unchanged.
+
+Public IPC/DTOs/bindings, dependencies/lockfiles, battery conversion, mock samples, unsupported production CPU/GPU/fan, controller/HID, permissions/manifests, installer privileges, version and manual workflow authorization are unchanged. Only this exact branch is added to ordinary CI. After hosted arm64 capacity cancelled macOS CI before execution, the user separately approved the sole matrix-label change from `macos-latest` to `macos-26-intel`, keeping all validation/packaging steps identical. Native CI now covers macOS x64; additional local macOS ARM packaging passed. Step 6B remains closed; corrected screenshots confirm CPU-labelled temperatures and no GPU temperature. Preserve Step 5D desktop-only/pass-through, Step 5F press-edge-only and exact-true/manual-only Slow Refresh, restoring normal output after checks. Historical milestone restrictions below retain their original scope.
+
+Exactly one recommended next action: **Review the Step 6C.1 implementation and its CI evidence before authorizing Windows hardware acceptance.**
+
+## Step 6C.1 future physical acceptance checklist
+
+**Pending separate authorization. Do not execute as part of implementation.** Use only the reviewed normal Windows x86_64 artifact, under an ordinary user on Steam Deck LCD / Windows 11. No WMI service changes, forced hangs, driver changes or fault injection.
+
+| Required user-observable check                | Expected result                                                                                                   |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Install/launch normal artifact                | No new administrator requirement; version remains v0.5.0-alpha.2                                                  |
+| Dashboard startup and repeated manual Refresh | Live Windows battery/source; unavailable remains honest; each refresh reads again                                 |
+| Provider selection during a pending read      | Selector stays enabled; Mock starts a new request; manual Refresh stays disabled while loading                    |
+| Switch Mock/Auto                              | Existing labeled fixed Mock samples; Windows never silently falls back; outstanding work retains native ownership |
+| Open QAM and use manual Refresh               | Battery acquisition/source preserved; busy Refresh remains keyboard-focusable and controller-ineligible           |
+| Optional identity later becomes available     | No unsolicited update; a later ordinary request may display manufacturer/model                                    |
+| Refresh while moving focus; QAM hide/reopen   | No completion focus theft; reopen reads anew, old response never overwrites it                                    |
+| Existing preferences/controller navigation    | Theme/unit synchronization, desktop-only/pass-through and press-edge-only behavior preserved                      |
+| Unsupported sensors and diagnostic exclusion  | Production CPU/GPU/fan unavailable; no Slow Refresh test-only control                                             |
+| Normal application exit                       | Existing controller/shortcut/QAM cleanup behavior preserved; no new mandatory identity join                       |
+
+**Synthetic guarantees:** C01–C29 cover controlled WMI stalls, blocked cleanup, two power slots, abandonment, provider/request ordering and closure races. See the [implementation evidence](decisions/step-6c1-battery-telemetry-resilience-implementation.md#13-c01c29-acceptance-evidence). These use injected operations, not physical WMI failure.
+
+**Unverified native failure modes:** native cancellation, COM cleanup while blocked, battery/IPC maximum latency, total shutdown under blocked power calls, and every possible real WMI/provider failure remain unproven. Routine physical acceptance cannot establish those guarantees. This checklist grants no new execution permission.
+
+## Historical Step 6C — Battery telemetry resilience design
 
 **Decision A — bounded architecture specified for separately authorized implementation.** The [design and acceptance contract](decisions/step-6c-battery-telemetry-resilience.md) confirms that the current sequential Windows power/WMI snapshot can withhold completed battery data while optional identity has not returned. Proposed Alternative B keeps one session-wide identity attempt on a dedicated thread, zero identity wait, no queued identity work, at most two submitted/running power tasks and no power admission wait queue. A blocked identity operation remains occupied without replacement; subsequent battery reads do not depend on it. One successful normalized Windows identity entry may be reused for the session; failure/empty results stop further identity admission until restart. No battery cache, polling or native cancellation claim.
 

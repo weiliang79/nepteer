@@ -23,6 +23,7 @@ on:
         research/steam-deck-tools-gpu-temperature-path,
         research/steam-deck-tools-gpu-temperature-display,
         research/battery-telemetry-resilience,
+        feat/battery-telemetry-resilience,
         feat/qam-navigation-ux,
         feat/qam-interaction-refinements,
         feat/qam-functional-settings,
@@ -39,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       VITE_ENABLE_QAM_FOCUS_DIAGNOSTICS: "false"
