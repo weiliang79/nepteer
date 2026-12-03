@@ -393,6 +393,39 @@ impl Automatic {
             }
         });
     }
+    fn acquire(
+        &self,
+        cycle: &Cycle,
+        session: &Arc<Session>,
+    ) -> impl std::future::Future<Output = Result<Snapshot, String>> {
+        let prepared = {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let interested = cycle.recipients.iter().any(|recipient| {
+                let slot = &state.slots[recipient.consumer.index()];
+                slot.presented
+                    && !slot.withdrawn
+                    && slot.lease == recipient.lease
+                    && slot.revision == recipient.revision
+                    && slot.manual == recipient.manual
+                    && slot.epoch == recipient.epoch
+            });
+            if state.closed {
+                Err(super::coordinator::CLOSED.to_string())
+            } else if !interested || state.slots.iter().any(|s| s.foreground != 0 || s.pending) {
+                Err(super::coordinator::BUSY.to_string())
+            } else {
+                // Session::read reserves/submits synchronously, before returning
+                // its future. Close/withdraw/manual cannot cross this handoff.
+                Ok(session.read(cycle.selection))
+            }
+        };
+        async move {
+            match prepared {
+                Ok(work) => work.await,
+                Err(error) => Err(error),
+            }
+        }
+    }
     pub(crate) fn start<R: Runtime>(
         self: &Arc<Self>,
         app: tauri::AppHandle<R>,
@@ -417,7 +450,8 @@ impl Automatic {
                     if let Some(cycle) = scheduler.begin(Instant::now(), visibility, selection) {
                         // One scheduler owner awaits this exact operation. Hiding/provider
                         // changes never replace it or release its real native permit.
-                        let result = tauri::async_runtime::block_on(session.read(cycle.selection));
+                        let result =
+                            tauri::async_runtime::block_on(scheduler.acquire(&cycle, &session));
                         scheduler.finish(
                             cycle,
                             result,

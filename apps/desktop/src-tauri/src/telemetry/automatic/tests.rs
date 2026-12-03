@@ -111,7 +111,7 @@ fn run(
     let live = (session.source(selection) == DataSource::Windows).then_some(selection);
     let mut events = Vec::new();
     if let Some(cycle) = s.begin(now, v, live) {
-        let result = tauri::async_runtime::block_on(session.read(cycle.selection));
+        let result = tauri::async_runtime::block_on(s.acquire(&cycle, session));
         s.finish(cycle, result, now, v, session, |c, e| events.push((c, e)));
     }
     events
@@ -335,7 +335,7 @@ fn r11_r12_r15_r17_r31_r35_actual_pending_task_retains_ownership_and_no_replacem
             Some(selection),
         )
         .unwrap();
-    let automatic = session.read(cycle.selection);
+    let automatic = s.acquire(&cycle, &session);
     entered_rx.recv().unwrap();
     s.interest(
         Consumer::Main,
@@ -413,9 +413,10 @@ fn r13_r14_r18_manual_priority_fences_automatic_without_unlocking_manual() {
     let cycle = s
         .begin(due, visible(true, true, 1), Some(selection))
         .unwrap();
+    let automatic = s.acquire(&cycle, &session);
     let foreground = s.foreground(Consumer::Main).unwrap();
     let newer = tauri::async_runtime::block_on(session.read(selection)).unwrap();
-    let old = tauri::async_runtime::block_on(session.read(selection));
+    let old = tauri::async_runtime::block_on(automatic);
     let mut targets = Vec::new();
     s.finish(
         cycle,
@@ -726,7 +727,7 @@ fn r05_r36_actual_targeted_event_transport_reaches_only_the_named_webview() {
             Some(session.select(None).unwrap().0),
         )
         .unwrap();
-    let result = tauri::async_runtime::block_on(session.read(cycle.selection));
+    let result = tauri::async_runtime::block_on(s.acquire(&cycle, &session));
     s.finish(
         cycle,
         result,
@@ -920,4 +921,58 @@ fn r29_r31_actual_destroy_and_exit_handlers_close_interest_and_scheduling() {
     assert!(s.interest(Consumer::Main, Interest::Open {}, now).is_err());
     assert!(s.state.lock().unwrap().deadline.is_none());
     assert!(session.select(None).is_err());
+}
+
+#[test]
+fn r38_close_withdraw_or_manual_between_cycle_reservation_and_submission_skips_native_work() {
+    for action in ["close", "withdraw", "manual"] {
+        let (s, session, power, identity) = setup(true);
+        let now = Instant::now();
+        let lease = register(&s, Consumer::Main, now, None);
+        let cycle = s
+            .begin(
+                now + AUTOMATIC_REFRESH_INTERVAL,
+                visible(true, false, 1),
+                Some(session.select(None).unwrap().0),
+            )
+            .unwrap();
+        let manual = if action == "manual" {
+            Some(s.foreground(Consumer::Main).unwrap())
+        } else {
+            None
+        };
+        if action == "close" {
+            s.close();
+        }
+        if action == "withdraw" {
+            s.interest(
+                Consumer::Main,
+                Interest::Withdraw { lease, revision: 2 },
+                now,
+            )
+            .unwrap();
+        }
+        let result = tauri::async_runtime::block_on(s.acquire(&cycle, &session));
+        assert!(result.is_err());
+        assert_eq!(power.load(Ordering::SeqCst), 0);
+        assert_eq!(identity.load(Ordering::SeqCst), 0);
+        s.finish(
+            cycle,
+            result,
+            now,
+            visible(true, false, 1),
+            &session,
+            |_, _| panic!("skipped work published"),
+        );
+        assert!(!s.state.lock().unwrap().outstanding);
+        drop(manual);
+        // Automatic closure alone never blocks the independent manual/Mock path.
+        let mock = session.select(Some(ProviderMode::Mock)).unwrap().0;
+        assert_eq!(
+            tauri::async_runtime::block_on(session.read(mock))
+                .unwrap()
+                .source,
+            DataSource::Mock
+        );
+    }
 }

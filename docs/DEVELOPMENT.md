@@ -14,7 +14,7 @@ This narrowly supersedes Step 6C.1's polling prohibition for eligible visible Wi
 
 ## Step 6C.2 transport development
 
-`pnpm bindings:check` verifies both the byte-preserved existing telemetry bindings and the separate automatic transport. Regenerate only the separate transport intentionally with `cargo test -p nepteer --lib telemetry::automatic::tests::export_transport_bindings -- --ignored --exact`; keep `apps/desktop/src/lib/bindings.ts` unchanged. The generated transport path is excluded from Prettier in the same way as the existing generated file. Use fake instants, controlled promises and native fake adapters for R01–R37; never invoke real WMI/battery hardware in synthetic tests.
+`pnpm bindings:check` verifies both the byte-preserved existing telemetry bindings and the separate automatic transport. Regenerate only the separate transport intentionally with `cargo test -p nepteer --lib telemetry::automatic::tests::export_transport_bindings -- --ignored --exact`; keep `apps/desktop/src/lib/bindings.ts` unchanged. The generated transport path is excluded from Prettier in the same way as the existing generated file. Use fake instants, controlled promises and native fake adapters for R01–R38; never invoke real WMI/battery hardware in synthetic tests.
 
 Run the full standard suite, both inventories and standalone synthetic checks. Verify disabled and exact-true QAM web output, then rebuild false/normal and verify exclusion again. The native scheduler thread runs only on Windows; pure native scheduling and fake-Windows coordinator tests run on both development/CI hosts. Native macOS Intel/Windows packaging remains ordinary CI evidence, separate from browser tests and future physical acceptance.
 
