@@ -470,6 +470,15 @@ pub fn close_behavior(label: &str) -> &'static str {
 }
 
 pub fn events<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
+    if let Ok(consumer) = crate::telemetry::automatic::Consumer::from_label(window.label()) {
+        let automatic = window
+            .app_handle()
+            .state::<std::sync::Arc<crate::telemetry::automatic::Automatic>>();
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            automatic.invalidate(consumer);
+        }
+        automatic.wake();
+    }
     match event {
         tauri::WindowEvent::Destroyed if window.label() == LABEL => {
             // Reconcile actual state; a late old-window event must not advance a replacement epoch.

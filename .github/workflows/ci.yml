@@ -24,6 +24,7 @@ on:
         research/steam-deck-tools-gpu-temperature-display,
         research/battery-telemetry-resilience,
         feat/battery-telemetry-resilience,
+        feat/automatic-battery-refresh,
         feat/qam-navigation-ux,
         feat/qam-interaction-refinements,
         feat/qam-functional-settings,

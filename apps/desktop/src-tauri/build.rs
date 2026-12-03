@@ -2,6 +2,7 @@ fn main() {
     let mut attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "get_telemetry",
+            "telemetry_refresh_interest",
             "show_quick_access",
             "hide_quick_access",
             "toggle_quick_access",

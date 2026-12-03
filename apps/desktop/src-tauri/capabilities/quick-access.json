@@ -5,6 +5,7 @@
   "windows": ["quick-access"],
   "permissions": [
     "allow-get-telemetry",
+    "allow-telemetry-refresh-interest",
     "allow-hide-quick-access",
     "allow-quick-access-status",
     "allow-qam-navigation-claim",

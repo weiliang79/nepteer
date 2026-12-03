@@ -1,6 +1,18 @@
 # Step 6C.1 — Battery telemetry resilience implementation; physical acceptance pending
 
-## Step 6C.1 — Battery telemetry resilience implementation
+## Step 6C.2 — Automatic battery telemetry refresh
+
+Step 6C.2 implements visibility-aware automatic refresh of existing Windows battery telemetry. The [decision and acceptance evidence](decisions/step-6c2-automatic-battery-telemetry-refresh.md) select one native scheduler, a five-second delay after completion, one outstanding automatic operation and zero automatic backlog. The user explicitly approved one interest command, one targeted result event, one exact command permission for the existing main/QAM consumers and separate transport bindings. Existing Snapshot, `get_telemetry` and existing generated bindings remain unchanged. Step 6C.2 physical acceptance remains separately authorized; do not execute hardware testing or merge automatically.
+
+Verified baseline: [PR #22](https://github.com/weiliang79/nepteer/pull/22) merged at `c94013d919b4fbddbf43091bfebfa15d4c993042`, with successful main push [Desktop CI 47015112058](https://github.com/weiliang79/nepteer/actions/runs/47015112058). Branch: `feat/automatic-battery-refresh`. No intervening main changes; reviewed Step 6C.1 implementation tree matches the squash. Final implementation CI/packaging/artifact evidence is recorded in the delivery and PR; baseline CI is not new implementation evidence.
+
+The user reports Step 6C.1 H01–H13: **13 passed, 0 failed, 0 not observed**, on Steam Deck LCD / Windows 11 at tested commit `9fdcc490df28622225b972f690738200970a853d`. Model Unavailable with other information correct and no automatic percentage increment while charging conform to that contract. This supersedes historical pending-acceptance summaries below; no historical matrix is rewritten. Model investigation stays closed. Step 6C.2 has no physical acceptance result yet.
+
+Dashboard battery-section interest and native visible/not-minimized state are required; QAM needs interest plus native visibility/current epoch. Neither requires Dashboard keyboard focus. Both visible consumers share one actual automatic result and its original retrieval timestamp. Hidden/inactive consumers stop periodic acquisition. Mock/non-Windows Auto never receive periodic Windows reads. Quiet updates retain display/control/focus continuity; completed failure marks retained data previous, while explicit unknown/no-battery/error snapshots replace old values. Manual reads stay fresh and usable; old automatic delivery is fenced. One unacknowledged event per consumer prevents a stalled renderer accumulating results.
+
+This narrowly supersedes Step 6C.1's polling prohibition for eligible visible Windows battery consumers. Preserve two power slots/zero admission waiters, one-shot zero-wait WMI identity, checked native generations, battery conversion, Mock samples, unsupported production CPU/GPU/fan, controller/HID/preferences, dependencies/lockfiles, CSP/manifests/installer privileges, v0.5.0-alpha.2 and exact-true/manual-only Slow Refresh. Only `feat/automatic-battery-refresh` is added to ordinary CI; `macos-26-intel`, concurrency and manual diagnostic authorization are unchanged. Scheduler cancellation stops future scheduling/delivery interest; it does not cancel native work or bound total shutdown. Historical sections below retain their original scope and evidence.
+
+## Historical Step 6C.1 — Battery telemetry resilience implementation
 
 Step 6C.1 implements merged Step 6C Decision A. The [implementation record](decisions/step-6c1-battery-telemetry-resilience-implementation.md) maps C01–C29 to deterministic native/IPC/React evidence and records validation separately from physical acceptance. Baseline: PR #21 squash `fd199ae9f4b1b117d96dae0e4bfa3fa2c6284de2`, successful [post-merge Desktop CI](https://github.com/weiliang79/nepteer/actions/runs/46885445502). Branch: `feat/battery-telemetry-resilience`; no automatic merge.
 

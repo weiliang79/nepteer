@@ -493,7 +493,7 @@ test("late Windows success after Mock delivery cannot replace Mock; returning Au
   vi.mocked(getTelemetry)
     .mockReturnValueOnce(windows.promise)
     .mockResolvedValueOnce({ ...fixture, batteryPercent: 42 })
-    .mockRejectedValueOnce("Telemetry is busy; try refreshing.");
+    .mockRejectedValue("Telemetry is busy; try refreshing.");
   render(<App />);
   await user.click(screen.getByRole("button", { name: /Settings/ }));
   await user.selectOptions(screen.getByLabelText("Telemetry provider"), "mock");
@@ -512,4 +512,141 @@ test("late Windows success after Mock delivery cannot replace Mock; returning Au
   );
   expect(screen.queryByText("42 %")).not.toBeInTheDocument();
   expect(screen.queryByText("78 %")).not.toBeInTheDocument();
+});
+
+// Exercise the real automatic consumer/hook through its native transport boundary.
+import * as automaticCore from "@tauri-apps/api/core";
+import * as automaticEvents from "@tauri-apps/api/event";
+import type { Interest, AutomaticResult } from "./lib/automatic-bindings";
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: vi.fn(() => false),
+  invoke: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+beforeEach(() => {
+  vi.mocked(automaticCore.isTauri).mockReturnValue(false);
+});
+async function dashboardAutomatic() {
+  let receive!: (event: { payload: AutomaticResult }) => void;
+  vi.mocked(automaticCore.isTauri).mockReturnValue(true);
+  vi.mocked(automaticCore.invoke).mockImplementation(async (command) => {
+    expect(command).toBe("telemetry_refresh_interest");
+    return { lease: "main:1", visible: true };
+  });
+  vi.mocked(automaticEvents.listen).mockImplementation(
+    async (name, callback) => {
+      if (name === "telemetry-refresh") receive = callback as typeof receive;
+      return vi.fn();
+    },
+  );
+  vi.mocked(getTelemetry).mockResolvedValue(liveFixture);
+  render(<App />);
+  await screen.findByText("78 %");
+  const current = () =>
+    vi
+      .mocked(automaticCore.invoke)
+      .mock.calls.map(([, args]) => (args as { request: Interest }).request)
+      .filter((r) => r.operation === "update")
+      .at(-1)! as Extract<Interest, { operation: "update" }>;
+  await waitFor(() => expect(current().pending).toBe(false));
+  const event = (changes: Partial<AutomaticResult> = {}) => ({
+    lease: "main:1",
+    revision: current().revision,
+    epoch: null,
+    generation: "0",
+    cycle: "1",
+    snapshot: liveFixture,
+    error: null,
+    ...changes,
+  });
+  return {
+    event,
+    send: async (value: AutomaticResult) => {
+      await act(async () => receive({ payload: value }));
+    },
+  };
+}
+test("R02 R03 R04 R20 R22 R25 R26 R33 Dashboard quiet updates retain controls focus and truthful time", async () => {
+  const h = await dashboardAutomatic();
+  const refresh = screen.getByRole("button", { name: "Refresh snapshot" });
+  refresh.focus();
+  await h.send(
+    h.event({
+      snapshot: {
+        ...liveFixture,
+        batteryPercent: 79,
+        chargeState: "charging",
+        capturedAtUnixMs: 1700000010000,
+      },
+    }),
+  );
+  expect(screen.getByText("79 %")).toBeInTheDocument();
+  expect(
+    screen.getByText(/charging · Windows power status/),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Refresh snapshot" })).toBe(
+    refresh,
+  );
+  expect(refresh).toHaveFocus();
+  expect(refresh).toBeEnabled();
+  expect(
+    screen.queryByText("Reading the selected Rust provider…"),
+  ).not.toBeInTheDocument();
+  const time = screen.getByText(/Windows snapshot.*retrieved/).textContent;
+  await h.send(h.event({ cycle: "2", snapshot: null, error: "failed" }));
+  expect(
+    screen.getByText("Previous reading — automatic refresh failed."),
+  ).toBeInTheDocument();
+  expect(screen.getByText("79 %")).toBeInTheDocument();
+  expect(screen.getByText(/Windows snapshot.*retrieved/).textContent).toBe(
+    time,
+  );
+  await h.send(
+    h.event({
+      cycle: "3",
+      snapshot: {
+        ...liveFixture,
+        batteryPercent: null,
+        batteryStatus: "no_battery",
+      },
+    }),
+  );
+  expect(screen.getByText("No system battery")).toBeInTheDocument();
+  expect(screen.queryByText("79 %")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Previous reading/)).not.toBeInTheDocument();
+  expect(refresh).toHaveFocus();
+  await h.send(
+    h.event({ cycle: "4", snapshot: { ...liveFixture, batteryPercent: 80 } }),
+  );
+  expect(screen.getByText("80 %")).toBeInTheDocument();
+  expect(screen.queryByText(/Previous reading/)).not.toBeInTheDocument();
+  expect(getTelemetry).toHaveBeenCalledTimes(1);
+});
+test("R08 R13 R16 R18 Dashboard manual and provider actions synchronously supersede automatic delivery", async () => {
+  const h = await dashboardAutomatic();
+  const old = h.event();
+  const manual = deferred<Snapshot>();
+  vi.mocked(getTelemetry).mockReturnValueOnce(manual.promise);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Refresh snapshot" }));
+  await h.send(old);
+  expect(screen.queryByText("78 %")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reading…" })).toBeDisabled();
+  await act(async () => manual.resolve({ ...liveFixture, batteryPercent: 81 }));
+  await h.send({ ...old, cycle: "2" });
+  expect(screen.getByText("81 %")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /Settings/ }));
+  await user.selectOptions(screen.getByLabelText("Telemetry provider"), "mock");
+  await h.send({ ...old, cycle: "3" });
+  expect(screen.queryByText("81 %")).not.toBeInTheDocument();
+  expect(
+    vi
+      .mocked(automaticCore.invoke)
+      .mock.calls.some(
+        ([, args]) =>
+          (args as { request: Interest }).request.operation === "update" &&
+          !(args as { request: Extract<Interest, { operation: "update" }> })
+            .request.presented,
+      ),
+  ).toBe(true);
 });

@@ -5,6 +5,7 @@
   "windows": ["main"],
   "permissions": [
     "allow-get-telemetry",
+    "allow-telemetry-refresh-interest",
     "allow-show-quick-access",
     "allow-hide-quick-access",
     "allow-toggle-quick-access",

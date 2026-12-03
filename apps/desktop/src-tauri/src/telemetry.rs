@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod automatic;
 pub(crate) mod coordinator;
 mod windows;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -266,6 +267,12 @@ mod tests {
             std::fs::read_to_string(bindings_path()).expect("bindings must be committed"),
             bindings_text(),
             "Rust DTOs changed; run pnpm bindings locally"
+        );
+        assert_eq!(
+            std::fs::read_to_string(bindings_path().with_file_name("automatic-bindings.ts"))
+                .unwrap(),
+            super::automatic::bindings_text(),
+            "Automatic transport changed; run its separate explicit exporter"
         );
     }
 
