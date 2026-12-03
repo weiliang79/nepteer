@@ -8,6 +8,7 @@ import { version } from "@/lib/app-info";
 import { showQuickAccess, quickAccessStatus } from "@/lib/quick-access";
 import type { ProviderMode, Snapshot } from "@/lib/bindings";
 import { useAutomaticTelemetry } from "@/lib/automatic-telemetry";
+import { batteryStateText } from "@/lib/battery-presentation";
 
 const sections = [
   "Dashboard",
@@ -300,11 +301,7 @@ export default function App() {
                           ? `${snapshot.batteryPercent} %`
                           : "Unavailable"
                       }
-                      detail={
-                        snapshot.batteryStatus === "no_battery"
-                          ? "No system battery"
-                          : `${snapshot.chargeState} · ${snapshot.batteryStatus === "error" ? "Read failed" : snapshot.batteryStatus === "unknown" ? "Percentage unknown" : isMock ? "Mock sample" : "Windows power status"}`
-                      }
+                      detail={`${batteryStateText(snapshot)} · ${snapshot.batteryStatus === "unknown" ? "Percentage unknown" : isMock ? "Mock sample" : "Windows power status"}`}
                     />
                     <Metric
                       label="CPU temperature"

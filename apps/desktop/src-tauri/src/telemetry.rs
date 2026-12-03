@@ -23,6 +23,14 @@ pub enum ChargeState {
     Unknown,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, TS, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerSource {
+    Offline,
+    Online,
+    Unknown,
+}
+
 /// Deliberate per-request selection, never persisted or inferred from a read failure.
 #[derive(Debug, Default, Clone, Copy, Deserialize, Serialize, TS, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -117,6 +125,7 @@ pub struct Snapshot {
     pub capabilities: Capabilities,
     pub battery_percent: Option<Percent>,
     pub charge_state: ChargeState,
+    pub power_source: PowerSource,
     pub battery_status: BatteryStatus,
     /// Sanitized, non-identifying diagnostics for partial read failures.
     pub issues: Vec<String>,
@@ -150,6 +159,7 @@ impl TelemetryProvider for MockProvider {
             },
             battery_percent: Some(Percent::new(78)?),
             charge_state: ChargeState::Discharging,
+            power_source: PowerSource::Offline,
             battery_status: BatteryStatus::Available,
             issues: Vec::new(),
             cpu_temperature_celsius: Some(Celsius::new(54.0)?),
@@ -176,6 +186,7 @@ mod tests {
         second.captured_at_unix_ms = first.captured_at_unix_ms;
         assert_eq!(first, second);
         assert_eq!(first.source, DataSource::Mock);
+        assert_eq!(first.power_source, PowerSource::Offline);
         assert!(first.captured_at_unix_ms > 0);
         assert_eq!(first.battery_percent, Some(Percent(78)));
         assert_eq!(first.gpu_temperature_celsius, None);
@@ -229,10 +240,40 @@ mod tests {
         );
     }
 
+    #[test]
+    fn p19_snapshot_serialization_is_required_and_additive() {
+        let mut snapshot = MockProvider.snapshot().unwrap();
+        snapshot.captured_at_unix_ms = 42;
+        for (power, wire) in [
+            (PowerSource::Offline, "offline"),
+            (PowerSource::Online, "online"),
+            (PowerSource::Unknown, "unknown"),
+        ] {
+            snapshot.power_source = power;
+            let mut json = serde_json::to_value(&snapshot).unwrap();
+            assert_eq!(json.as_object().unwrap().len(), 12);
+            assert_eq!(
+                json.as_object_mut().unwrap().remove("powerSource"),
+                Some(serde_json::json!(wire))
+            );
+            assert_eq!(
+                json,
+                serde_json::json!({
+                    "source": "mock", "capturedAtUnixMs": 42,
+                    "device": {"manufacturer":"Valve (simulated)","model":"Steam Deck LCD (simulated)","platform":"Windows 11 (simulated)","hostPlatform":std::env::consts::OS},
+                    "capabilities":{"battery":true,"cpuTemperature":true,"gpuTemperature":false,"fanRpm":true,"hardwareControls":false},
+                    "batteryPercent":78,"chargeState":"discharging","batteryStatus":"available","issues":[],
+                    "cpuTemperatureCelsius":54.0,"gpuTemperatureCelsius":null,"fanRpm":2800
+                })
+            );
+        }
+    }
+
     fn bindings_text() -> String {
         let mut declarations = vec![
             DataSource::decl(),
             ChargeState::decl(),
+            PowerSource::decl(),
             ProviderMode::decl(),
             BatteryStatus::decl(),
             Percent::decl(),

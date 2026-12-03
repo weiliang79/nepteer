@@ -1,6 +1,45 @@
-# Step 6C.1 — Battery telemetry resilience implementation; physical acceptance pending
+# Windows hardware acceptance
 
-## Step 6C.2 — Automatic battery telemetry refresh
+## Step 6C.3 — Battery power source and charge-state clarity
+
+Step 6C.3 exposes the already acquired Windows ACLineStatus independently of charge state. The [implementation and acceptance record](decisions/step-6c3-battery-power-source-clarity.md) selects authorized Alternative B: one new PowerSource enum and required Snapshot `powerSource` field (`offline`, `online`, `unknown`), synchronized generated bindings and shared Dashboard/QAM text. AC 0 maps Offline, 1 Online, all other bytes Unknown; acquisition failure yields Unknown. Existing percentage, charge-state, status and issue conversion remains unchanged. Online power does not prove active charging; 95% may truthfully show **Plugged in · Charging state unknown**. NoBattery uses literal external-power text and no charging claim.
+
+Verified [PR #23](https://github.com/weiliang79/nepteer/pull/23) squash baseline: `feb99f43560a4047d729344f999e442a5d59a33f`; actual successful main push [Desktop CI 47086266309](https://github.com/weiliang79/nepteer/actions/runs/47086266309). Reviewed feature and squash trees match exactly; no intervening main changes. Branch `feat/battery-power-source` starts from verified origin/main. No PR is opened or merged automatically; Step 6C.3 physical testing remains separately authorized.
+
+Step 6C.2 user-reported Steam Deck LCD / Windows 11 acceptance is complete: tested commit `63772b0d233a6709ddac87033555e9e7d40aeb32`, **W01–W14: 14 passed, 0 failed, 0 not observed**. This supersedes historical pending summaries below without rewriting historical evidence. The 95%/Unknown observation while physically connected conforms to the conservative contract; exact Windows flags and charging-policy explanation remain unverified. Final same-commit [feature CI 47067204744, attempt 2](https://github.com/weiliang79/nepteer/actions/runs/47067204744) succeeded after a hosted Windows runner communication interruption; no precise root cause is asserted.
+
+The additive required field changes the complete Snapshot schema; strict external consumers/old fixtures may need updating. All existing fields and meanings, get_telemetry invocation, automatic event envelope and byte-identical separate automatic transport declarations remain. Manual and automatic results replace power/battery/time together; pending work retains display, failure marks the whole retained Snapshot previous, and new Unknown replaces known power. Stale events cannot contaminate newer manual/Mock results. Mock adds simulated Offline with its original samples and no host power read or periodic update.
+
+Preserve C01–C29 and R01–R45, including both lifecycle corrections: one native scheduler, five seconds after completion, one outstanding automatic operation, zero backlog, one unacknowledged event per consumer, visibility/epochs and foreground priority; two job-owned power slots/zero waiters; one-shot zero-wait identity. Production scheduler/coordinator/automatic transport are unchanged. Five seconds is not a response deadline; scheduling cancellation is not native cancellation or bounded shutdown. Preserve controller/HID, focus/navigation, preferences, unsupported production sensors, permissions/capabilities, dependencies/lockfiles, CSP/manifests/installer privileges, v0.5.0-alpha.2, historical research/screenshots and exact-true/manual-only Slow Refresh. Only the exact feature branch is added to ordinary CI; runner matrix/concurrency/manual authorization remain unchanged. No sensor research, new acquisition, notification API, charging control or hardware execution.
+
+Exactly one next action: **Review the Step 6C.3 implementation and CI evidence before authorizing Steam Deck LCD / Windows 11 hardware acceptance.**
+
+## Step 6C.3 future Windows acceptance
+
+Prepared for later explicit authorization only; no Step 6C.3 physical test has run. Use the reviewed normal Windows x86_64 artifact and record its exact commit/CI/artifact URL, Steam Deck LCD / Windows 11 context and each result as Passed, Failed or Not observed. The QAM uses spaces before `%`, with the independent state line underneath; Dashboard adds Windows power status and QAM adds Read only. Retrieval time is the Snapshot's assembly time, not a proven sensor measurement time.
+
+| ID  | Later user action                                                                | Expected result                                                                                                    |
+| --- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| B01 | Launch reviewed normal artifact                                                  | Initial LIVE WINDOWS reading and independent power-source text                                                     |
+| B02 | Observe ordinary charger connection                                              | Plugged in if Windows reports online power; charging state stays independent                                       |
+| B03 | Safely disconnect charger once during normal use                                 | On battery if Windows reports offline and battery is available                                                     |
+| B04 | Reconnect normally                                                               | Power-source presentation updates on an accepted automatic Snapshot                                                |
+| B05 | Observe ordinary active charging                                                 | Charging when the existing conversion reports it; connection alone is insufficient                                 |
+| B06 | If naturally encountered, observe connected power below 100% with Unknown charge | Plugged in · Charging state unknown if Windows reports online; otherwise record actual text. Not observed is valid |
+| B07 | Inspect Dashboard and QAM                                                        | Consistent independent state semantics; source/time truthful; readings may complete at different foreground times  |
+| B08 | Leave visible over multiple automatic cycles                                     | Accepted readings without recurring loading flash; unchanged percentage is valid                                   |
+| B09 | Use manual Refresh in both consumers                                             | Existing fresh foreground behavior, no duplicate activation or focus theft                                         |
+| B10 | Switch Mock and back to Automatic                                                | MOCK DATA, 78%, On battery · Discharging; then live Windows restored                                               |
+| B11 | Hide/reopen QAM; minimize/restore Dashboard                                      | Existing genuine-opening focus, epoch/visibility and immediate restoration behavior                                |
+| B12 | Voluntarily focus controls; use reviewed desktop controller navigation           | Same control order, expansion and focus; no new navigation target. No active game                                  |
+| B13 | Inspect preferences and unsupported metrics                                      | Theme/unit synchronization preserved; live CPU/GPU/fan unavailable, no hardware controls                           |
+| B14 | Inspect normal QAM and exit                                                      | No Test Slow Refresh or TEST BUILD ONLY label; ordinary exit                                                       |
+
+Do not intentionally drain the battery, repeatedly stress the connection, change firmware/thresholds, force WMI faults, install diagnostics/drivers or run stress/monitoring tools. Do not require Windows to report Charging because a charger is attached, or require the prior 95% condition. B06 is conditional; record Not observed when absent. Routine observations cannot establish exact native read cardinality, one-shot identity, cancellation or worst-case latency; use synthetic evidence for those invariants.
+
+If text says Power source unknown while physically connected, record physical connection, displayed power state, charge state, percentage, retrieval time and any previous-reading/failure marker separately. Unknown does not reveal which raw byte was returned; no new raw diagnostic is exposed. A stale previous reading is not newly verified Windows power. Record what was visible without inferring flags, firmware policy or cause.
+
+## Historical Step 6C.2 — Automatic battery telemetry refresh
 
 Step 6C.2 implements visibility-aware automatic refresh of existing Windows battery telemetry. The [decision and acceptance evidence](decisions/step-6c2-automatic-battery-telemetry-refresh.md) select one native scheduler, a five-second delay after completion, one outstanding automatic operation and zero automatic backlog. The user explicitly approved one interest command, one targeted result event, one exact command permission for the existing main/QAM consumers and separate transport bindings. Existing Snapshot, `get_telemetry` and existing generated bindings remain unchanged. Step 6C.2 physical acceptance remains separately authorized; do not execute hardware testing or merge automatically.
 

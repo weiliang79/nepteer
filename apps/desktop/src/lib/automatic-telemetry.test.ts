@@ -21,6 +21,7 @@ const snapshot: Snapshot = {
   },
   batteryPercent: 50,
   chargeState: "charging",
+  powerSource: "online",
   batteryStatus: "available",
   issues: [],
   cpuTemperatureCelsius: null,

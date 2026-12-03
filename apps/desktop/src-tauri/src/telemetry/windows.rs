@@ -25,6 +25,15 @@ struct BatteryReading {
     issue: Option<String>,
 }
 
+// ACLineStatus is independent of battery flags, percentage and optional identity.
+fn power_source(ac: u8) -> PowerSource {
+    match ac {
+        0 => PowerSource::Offline,
+        1 => PowerSource::Online,
+        _ => PowerSource::Unknown,
+    }
+}
+
 fn convert_power(result: Result<PowerReading, u32>) -> BatteryReading {
     let raw = match result {
         Ok(raw) => raw,
@@ -133,6 +142,9 @@ pub(super) fn snapshot_with_identity(
     time: Result<u64, String>,
 ) -> Result<Snapshot, String> {
     use super::coordinator::Identity;
+    let power_source = power
+        .as_ref()
+        .map_or(PowerSource::Unknown, |raw| power_source(raw.ac));
     let battery = convert_power(power);
     let mut issues: Vec<String> = battery.issue.into_iter().collect();
     let value = match identity {
@@ -173,6 +185,7 @@ pub(super) fn snapshot_with_identity(
         },
         battery_percent: battery.percent,
         charge_state: battery.charge,
+        power_source,
         battery_status: battery.status,
         issues,
         cpu_temperature_celsius: None,
@@ -457,5 +470,118 @@ mod power_contract_tests {
                 (percent, status, charge, issue)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod power_source_tests {
+    use super::super::coordinator::Identity;
+    use super::*;
+
+    #[test]
+    fn p01_p04_all_ac_bytes_map_in_actual_snapshot_assembly() {
+        for ac in 0..=255 {
+            let value = snapshot_with_identity(
+                Ok(PowerReading {
+                    ac,
+                    flags: 8,
+                    percent: 70,
+                }),
+                Identity::Failed,
+                Ok(42),
+            )
+            .unwrap();
+            assert_eq!(
+                value.power_source,
+                match ac {
+                    0 => PowerSource::Offline,
+                    1 => PowerSource::Online,
+                    _ => PowerSource::Unknown,
+                }
+            );
+            assert_eq!(value.charge_state, ChargeState::Charging);
+            assert_eq!(value.battery_percent, Some(Percent(70)));
+            assert_eq!(value.captured_at_unix_ms, 42);
+            assert_eq!(
+                value.issues,
+                ["Device: manufacturer/model query failed or returned no result."]
+            );
+        }
+    }
+
+    // Frozen pre-6C.3 expectations: every flag and percentage byte with representative
+    // offline/online/unknown/reserved AC bytes. This checks the whole assembly, not
+    // just a new helper, including exact existing issue precedence and sensor fields.
+    #[test]
+    fn p05_p16_assembly_preserves_predecessor_battery_contract() {
+        for ac in [0, 1, 2, 254, 255] {
+            for flags in 0..=255 {
+                for percent in 0..=255 {
+                    let value = snapshot_with_identity(
+                        Ok(PowerReading { ac, flags, percent }),
+                        Identity::Ready(DeviceReading::default()),
+                        Ok(1234),
+                    )
+                    .unwrap();
+                    let absent = flags != 255 && flags & 128 != 0;
+                    let valid = flags <= 15;
+                    let expected_percent = (!absent && percent <= 100).then_some(Percent(percent));
+                    let expected_charge = match (absent, valid, flags & 8 != 0, ac, percent) {
+                        (true, _, _, _, _) | (_, false, _, _, _) => ChargeState::Unknown,
+                        (_, _, true, _, _) => ChargeState::Charging,
+                        (_, _, _, 0, _) => ChargeState::Discharging,
+                        (_, _, _, 1, 100) => ChargeState::Full,
+                        _ => ChargeState::Unknown,
+                    };
+                    let expected_status = if absent {
+                        BatteryStatus::NoBattery
+                    } else if percent <= 100 {
+                        BatteryStatus::Available
+                    } else {
+                        BatteryStatus::Unknown
+                    };
+                    let expected_issue = if absent {
+                        None
+                    } else if (101..=254).contains(&percent) {
+                        Some("Battery: Windows returned an invalid percentage.")
+                    } else if !valid {
+                        Some("Battery: charging status is unknown.")
+                    } else {
+                        None
+                    };
+                    assert_eq!(value.battery_percent, expected_percent);
+                    assert_eq!(value.charge_state, expected_charge);
+                    assert_eq!(value.battery_status, expected_status);
+                    assert_eq!(value.issues, expected_issue.into_iter().collect::<Vec<_>>());
+                    assert_eq!(value.power_source, power_source(ac));
+                    assert_eq!(value.source, DataSource::Windows);
+                    assert_eq!(value.captured_at_unix_ms, 1234);
+                    assert_eq!(
+                        (
+                            value.cpu_temperature_celsius,
+                            value.gpu_temperature_celsius,
+                            value.fan_rpm
+                        ),
+                        (None, None, None)
+                    );
+                    assert_eq!(
+                        serde_json::to_value(value.capabilities).unwrap(),
+                        serde_json::json!({"battery":true,"cpuTemperature":false,"gpuTemperature":false,"fanRpm":false,"hardwareControls":false})
+                    );
+                }
+            }
+        }
+        let failed =
+            snapshot_with_identity(Err(5), Identity::Ready(DeviceReading::default()), Ok(1234))
+                .unwrap();
+        assert_eq!(failed.power_source, PowerSource::Unknown);
+        assert_eq!(failed.battery_status, BatteryStatus::Error);
+        assert_eq!(failed.battery_percent, None);
+        assert_eq!(failed.charge_state, ChargeState::Unknown);
+        assert_eq!(failed.source, DataSource::Windows);
+        assert_eq!(
+            failed.issues,
+            ["Battery: GetSystemPowerStatus failed (Windows error 5)."]
+        );
     }
 }

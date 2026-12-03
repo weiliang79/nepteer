@@ -58,6 +58,7 @@ const fixture: Snapshot = {
   },
   batteryPercent: 78,
   chargeState: "discharging",
+  powerSource: "offline",
   batteryStatus: "available",
   issues: [],
   cpuTemperatureCelsius: null,
@@ -103,7 +104,9 @@ test("live panel is accessible, focuses Close and reads the shared command witho
   ).toBeInTheDocument();
   expect(await screen.findByText("78 %")).toBeInTheDocument();
   expect(screen.getByText("LIVE WINDOWS")).toBeInTheDocument();
-  expect(screen.getByText("discharging · Read only")).toBeInTheDocument();
+  expect(
+    screen.getByText("On battery · Discharging · Read only"),
+  ).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Close Quick Access" }),
   ).toHaveFocus();
@@ -145,7 +148,9 @@ test("mock samples and unknown/no battery preserve explicit availability", async
   expect(screen.getByText("MOCK DATA")).toBeInTheDocument();
   expect(screen.getByText(/Fixed development samples/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Refresh battery" }));
-  expect(await screen.findByText("No system battery")).toBeInTheDocument();
+  expect(
+    await screen.findByText(/No system battery · External power disconnected/),
+  ).toBeInTheDocument();
   expect(screen.getByText("Unavailable")).toBeInTheDocument();
   expect(screen.queryByText("0 %")).not.toBeInTheDocument();
 });
@@ -1632,3 +1637,98 @@ test("R28 automatic event cannot unlock diagnostic Slow Refresh or activate its 
     screen.getByRole("button", { name: "Refresh battery" }),
   ).toHaveAttribute("aria-disabled", "false");
 });
+
+test("P24 P26 P28 P29 P33 QAM keeps independent power source with previous readings and focus", async () => {
+  const h = await qamAutomatic();
+  const user = userEvent.setup();
+  const settings = screen.getByRole("button", { name: /Settings/ });
+  await user.click(settings);
+  const light = screen.getByRole("button", { name: "Light" });
+  light.focus();
+  await h.send(
+    h.event({
+      snapshot: {
+        ...fixture,
+        batteryPercent: 95,
+        powerSource: "online",
+        chargeState: "unknown",
+      },
+    }),
+  );
+  expect(screen.getByText("95 %")).toBeInTheDocument();
+  expect(
+    screen.getByText("Plugged in · Charging state unknown · Read only"),
+  ).toBeInTheDocument();
+  await h.send(h.event({ cycle: "2", snapshot: null, error: "failed" }));
+  expect(screen.getByText(/Previous reading/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Plugged in · Charging state unknown/),
+  ).toBeInTheDocument();
+  await h.send(
+    h.event({
+      cycle: "3",
+      snapshot: { ...fixture, powerSource: "unknown", chargeState: "charging" },
+    }),
+  );
+  expect(
+    screen.getByText("Power source unknown · Charging · Read only"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Plugged in/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Previous reading/)).not.toBeInTheDocument();
+  expect(light).toHaveFocus();
+  expect(settings).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Light" })).toBe(light);
+  expect(getTelemetry).toHaveBeenCalledTimes(1);
+});
+
+test("P30 QAM newer manual power source rejects obsolete online automatic snapshot", async () => {
+  const h = await qamAutomatic();
+  const old = h.event({ snapshot: { ...fixture, powerSource: "online" } });
+  vi.mocked(getTelemetry).mockResolvedValueOnce({
+    ...fixture,
+    powerSource: "unknown",
+    batteryPercent: 82,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh battery" }));
+  await screen.findByText("82 %");
+  await h.send(old);
+  expect(
+    screen.getByText("Power source unknown · Discharging · Read only"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Plugged in/)).not.toBeInTheDocument();
+});
+
+test.each([
+  ["online", "unknown", "available", 95, "Plugged in · Charging state unknown"],
+  ["offline", "discharging", "available", 72, "On battery · Discharging"],
+  ["unknown", "charging", "available", 70, "Power source unknown · Charging"],
+  ["online", "charging", "unknown", null, "Plugged in · Charging"],
+  ["online", "unknown", "no_battery", null, "No system battery · Plugged in"],
+  [
+    "offline",
+    "unknown",
+    "no_battery",
+    null,
+    "No system battery · External power disconnected",
+  ],
+  ["unknown", "unknown", "error", null, "Read failed · Power source unknown"],
+] as const)(
+  "P23 P24 P25 presentation %s / %s / %s",
+  async (powerSource, chargeState, batteryStatus, batteryPercent, text) => {
+    vi.mocked(getTelemetry).mockResolvedValueOnce({
+      ...fixture,
+      powerSource,
+      chargeState,
+      batteryStatus,
+      batteryPercent,
+    });
+    render(<QuickAccess />);
+    const detail =
+      batteryStatus === "unknown" ? "Percentage unknown" : "Read only";
+    expect(await screen.findByText(`${text} · ${detail}`)).toBeInTheDocument();
+    if (batteryPercent === null) {
+      expect(screen.queryByText("0 %")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+    } else expect(screen.getByText(`${batteryPercent} %`)).toBeInTheDocument();
+  },
+);

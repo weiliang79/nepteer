@@ -63,6 +63,7 @@ const fixture: Snapshot = {
   },
   batteryPercent: 78,
   chargeState: "discharging",
+  powerSource: "offline",
   batteryStatus: "available",
   issues: [],
   cpuTemperatureCelsius: 54,
@@ -200,7 +201,7 @@ test("live Windows source, identity and battery render with unsupported sensors"
     expect(within(card).getByText("Unavailable")).toBeInTheDocument();
   }
   expect(
-    screen.getByText(/discharging · Windows power status/),
+    screen.getByText(/On battery · Discharging · Windows power status/),
   ).toBeInTheDocument();
 });
 test("Windows errors and unknown identity stay unavailable without mock fallback; refresh reads battery again", async () => {
@@ -286,7 +287,9 @@ test("no battery and unknown percentage are distinct from zero", async () => {
       chargeState: "unknown",
     });
   render(<App />);
-  expect(await screen.findByText("No system battery")).toBeInTheDocument();
+  expect(
+    await screen.findByText(/No system battery · External power disconnected/),
+  ).toBeInTheDocument();
   expect(screen.queryByText("0 %")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Refresh snapshot" }));
   expect(await screen.findByText(/Percentage unknown/)).toBeInTheDocument();
@@ -582,7 +585,9 @@ test("R02 R03 R04 R20 R22 R25 R26 R33 Dashboard quiet updates retain controls fo
   );
   expect(screen.getByText("79 %")).toBeInTheDocument();
   expect(
-    screen.getByText(/charging · Windows power status/),
+    screen.getByText(
+      /External power disconnected · Charging · Windows power status/,
+    ),
   ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Refresh snapshot" })).toBe(
     refresh,
@@ -611,7 +616,9 @@ test("R02 R03 R04 R20 R22 R25 R26 R33 Dashboard quiet updates retain controls fo
       },
     }),
   );
-  expect(screen.getByText("No system battery")).toBeInTheDocument();
+  expect(
+    screen.getByText(/No system battery · External power disconnected/),
+  ).toBeInTheDocument();
   expect(screen.queryByText("79 %")).not.toBeInTheDocument();
   expect(screen.queryByText(/Previous reading/)).not.toBeInTheDocument();
   expect(refresh).toHaveFocus();
@@ -650,3 +657,131 @@ test("R08 R13 R16 R18 Dashboard manual and provider actions synchronously supers
       ),
   ).toBe(true);
 });
+
+test("P23 P26 P27 P28 P29 Dashboard power source follows whole automatic snapshots and original time", async () => {
+  const h = await dashboardAutomatic();
+  const refresh = screen.getByRole("button", { name: "Refresh snapshot" });
+  refresh.focus();
+  expect(screen.getByText(/On battery · Discharging/)).toBeInTheDocument();
+  const initialTime = screen.getByText(
+    /Windows snapshot.*retrieved/,
+  ).textContent;
+  // Until an actual event completes, the old reading and time remain visible.
+  expect(screen.getByText("78 %")).toBeInTheDocument();
+  expect(screen.getByText(/Windows snapshot.*retrieved/).textContent).toBe(
+    initialTime,
+  );
+  await h.send(
+    h.event({
+      snapshot: {
+        ...liveFixture,
+        batteryPercent: 95,
+        powerSource: "online",
+        chargeState: "unknown",
+        capturedAtUnixMs: 1700000010000,
+      },
+    }),
+  );
+  expect(screen.getByText("95 %")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Plugged in · Charging state unknown · Windows power status",
+    ),
+  ).toBeInTheDocument();
+  const acceptedTime = screen.getByText(
+    /Windows snapshot.*retrieved/,
+  ).textContent;
+  await h.send(h.event({ cycle: "2", snapshot: null, error: "failed" }));
+  expect(screen.getByText(/Previous reading/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Plugged in · Charging state unknown/),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/Windows snapshot.*retrieved/).textContent).toBe(
+    acceptedTime,
+  );
+  await h.send(
+    h.event({
+      cycle: "3",
+      snapshot: {
+        ...liveFixture,
+        powerSource: "unknown",
+        chargeState: "charging",
+      },
+    }),
+  );
+  expect(
+    screen.getByText("Power source unknown · Charging · Windows power status"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Plugged in/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Previous reading/)).not.toBeInTheDocument();
+  expect(refresh).toHaveFocus();
+  expect(getTelemetry).toHaveBeenCalledTimes(1);
+});
+
+test("P30 P31 newer manual and Mock power source reject obsolete automatic data", async () => {
+  const h = await dashboardAutomatic();
+  const old = h.event({ snapshot: { ...liveFixture, powerSource: "online" } });
+  const manual = deferred<Snapshot>();
+  vi.mocked(getTelemetry).mockReturnValueOnce(manual.promise);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Refresh snapshot" }));
+  await act(async () =>
+    manual.resolve({
+      ...liveFixture,
+      batteryPercent: 81,
+      powerSource: "unknown",
+    }),
+  );
+  await h.send(old);
+  expect(
+    screen.getByText(/Power source unknown · Discharging/),
+  ).toBeInTheDocument();
+  expect(screen.getByText("81 %")).toBeInTheDocument();
+  vi.mocked(getTelemetry).mockResolvedValue(fixture);
+  await user.click(screen.getByRole("button", { name: /Settings/ }));
+  await user.selectOptions(screen.getByLabelText("Telemetry provider"), "mock");
+  await user.click(screen.getByRole("button", { name: /Dashboard/ }));
+  expect(await screen.findByText("78 %")).toBeInTheDocument();
+  await h.send({ ...old, cycle: "2" });
+  expect(
+    screen.getByText("On battery · Discharging · Mock sample"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Plugged in/)).not.toBeInTheDocument();
+});
+
+test.each([
+  ["online", "unknown", "available", 95, "Plugged in · Charging state unknown"],
+  ["offline", "discharging", "available", 72, "On battery · Discharging"],
+  ["unknown", "charging", "available", 70, "Power source unknown · Charging"],
+  ["online", "charging", "unknown", null, "Plugged in · Charging"],
+  ["online", "unknown", "no_battery", null, "No system battery · Plugged in"],
+  [
+    "offline",
+    "unknown",
+    "no_battery",
+    null,
+    "No system battery · External power disconnected",
+  ],
+  ["unknown", "unknown", "error", null, "Read failed · Power source unknown"],
+] as const)(
+  "P23 P24 P25 presentation %s / %s / %s",
+  async (powerSource, chargeState, batteryStatus, batteryPercent, text) => {
+    vi.mocked(getTelemetry).mockResolvedValueOnce({
+      ...liveFixture,
+      powerSource,
+      chargeState,
+      batteryStatus,
+      batteryPercent,
+    });
+    render(<App />);
+    const detail =
+      batteryStatus === "unknown"
+        ? "Percentage unknown"
+        : "Windows power status";
+    expect(await screen.findByText(`${text} · ${detail}`)).toBeInTheDocument();
+    if (batteryPercent === null) {
+      expect(screen.queryByText("0 %")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+    } else expect(screen.getByText(`${batteryPercent} %`)).toBeInTheDocument();
+  },
+);

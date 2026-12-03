@@ -553,6 +553,12 @@ fn r32_mock_and_non_windows_auto_never_schedule_power() {
         )
         .is_empty());
         assert_eq!(power.load(Ordering::SeqCst), 0);
+        let mock =
+            tauri::async_runtime::block_on(session.read(session.select(None).unwrap().0)).unwrap();
+        assert_eq!(mock.source, DataSource::Mock);
+        assert_eq!(mock.power_source, super::super::PowerSource::Offline);
+        assert_eq!(power.load(Ordering::SeqCst), 0);
+        session.coordinator.close();
     }
 }
 #[test]
@@ -710,7 +716,10 @@ fn r05_r36_actual_targeted_event_transport_reaches_only_the_named_webview() {
     let main_count = Arc::new(AtomicUsize::new(0));
     let qam_count = Arc::new(AtomicUsize::new(0));
     let m = main_count.clone();
-    main.listen(EVENT, move |_| {
+    main.listen(EVENT, move |event| {
+        let json: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+        assert_eq!(json["snapshot"]["powerSource"], "online");
+        assert_eq!(json["snapshot"]["capturedAtUnixMs"], 1234);
         m.fetch_add(1, Ordering::SeqCst);
     });
     let q = qam_count.clone();
@@ -1478,4 +1487,78 @@ fn r45_visibility_after_admission_retains_real_permits_and_automatic_owner_until
     );
     assert_eq!(power.load(Ordering::SeqCst), 3);
     assert_eq!(identity.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn p22_p26_p32_expanded_snapshot_is_shared_with_unchanged_event_envelope() {
+    use super::super::{ChargeState, PowerSource};
+    let (scheduler, session, power, _) = setup(true);
+    let now = Instant::now();
+    register(&scheduler, Consumer::Main, now, None);
+    register(&scheduler, Consumer::Qam, now, Some(7));
+    let events = run(
+        &scheduler,
+        &session,
+        now + AUTOMATIC_REFRESH_INTERVAL,
+        visible(true, true, 7),
+    );
+    assert_eq!(events.len(), 2);
+    assert_eq!(power.load(Ordering::SeqCst), 1);
+    assert_eq!(events[0].1.snapshot, events[1].1.snapshot);
+    for (_, event) in &events {
+        let snapshot = event.snapshot.as_ref().unwrap();
+        assert_eq!(snapshot.power_source, PowerSource::Online);
+        assert_eq!(snapshot.charge_state, ChargeState::Unknown);
+        assert_eq!(snapshot.captured_at_unix_ms, 1234);
+        let json = serde_json::to_value(event).unwrap();
+        let mut keys: Vec<_> = json
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "cycle",
+                "epoch",
+                "error",
+                "generation",
+                "lease",
+                "revision",
+                "snapshot"
+            ]
+        );
+        assert_eq!(json["snapshot"]["powerSource"], "online");
+        assert_eq!(json["snapshot"]["capturedAtUnixMs"], 1234);
+        assert_eq!(json["cycle"], "1");
+        assert_eq!(json["generation"], "0");
+        assert_eq!(json["revision"], 1);
+        assert!(json["error"].is_null());
+        ack(
+            &scheduler,
+            Consumer::from_label(if event.epoch.is_some() {
+                "quick-access"
+            } else {
+                "main"
+            })
+            .unwrap(),
+            event,
+            now + AUTOMATIC_REFRESH_INTERVAL,
+        );
+    }
+    let next = run(
+        &scheduler,
+        &session,
+        now + AUTOMATIC_REFRESH_INTERVAL * 2,
+        visible(true, true, 7),
+    );
+    assert_eq!(next.len(), 2);
+    assert_eq!(power.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        next[0].1.snapshot.as_ref().unwrap().charge_state,
+        ChargeState::Charging
+    );
+    session.coordinator.close();
 }
