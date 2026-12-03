@@ -284,6 +284,10 @@ fn c06_c08_c20_c24_c27_two_actual_tasks_keep_permits_after_caller_abandonment() 
     let (mock, changed) = s.select(Some(ProviderMode::Mock)).unwrap();
     assert!(changed);
     let value = tauri::async_runtime::block_on(s.read(mock)).unwrap();
+    // This adapter reports completion for Mock too. Consume that signal while
+    // both Windows jobs are still gated, so the two later receives drain the
+    // two actual Windows tasks rather than racing one unfinished permit.
+    drained.recv().unwrap();
     assert_eq!(value.source, DataSource::Mock);
     assert_eq!(
         value.device.model.as_deref(),

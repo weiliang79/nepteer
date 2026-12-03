@@ -13,6 +13,7 @@ import {
 } from "@/lib/quick-access";
 import { preferenceStore, usePreferences } from "@/lib/preferences";
 import { version } from "@/lib/app-info";
+import { useAutomaticTelemetry } from "@/lib/automatic-telemetry";
 const items = {
   Performance:
     "Power profiles and sensor controls are planned. No TDP, clocks or fan settings can be changed here.",
@@ -32,9 +33,25 @@ export default function QuickAccess() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const telemetryError = useRef<string | null>(null);
   const [hint, setHint] = useState("Open from dashboard");
   const [notice, setNotice] = useState<string | null>(null);
   const [section, setSection] = useState<keyof typeof items | null>(null);
+  const [visibility, setVisibility] = useState({ visible: false, epoch: 0 });
+  const [automaticError, setAutomaticError] = useState<string | null>(null);
+  const automatic = useAutomaticTelemetry({
+    presented: visibility.visible,
+    pending: loading && visibility.visible,
+    epoch: visibility.epoch,
+    onSnapshot: (value) => {
+      setSnapshot(value);
+      const previousError = telemetryError.current;
+      setError((current) => (current === previousError ? null : current));
+      telemetryError.current = null;
+      setAutomaticError(null);
+    },
+    onFailure: setAutomaticError,
+  });
   const close = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const sequence = useRef(0);
@@ -146,6 +163,8 @@ export default function QuickAccess() {
   const alive = useRef(true);
   const refresh = useCallback(
     async (slowDiagnostic = false) => {
+      automatic.invalidate();
+      setAutomaticError(null);
       refreshInFlight.current = true;
       const request = ++sequence.current;
       if (focusDiagnostics) {
@@ -153,6 +172,7 @@ export default function QuickAccess() {
         cancelDiagnosticDelay.current = null;
       }
       setLoading(true);
+      telemetryError.current = null;
       setError(null);
       setSnapshot(null);
       try {
@@ -180,8 +200,10 @@ export default function QuickAccess() {
         }
         if (alive.current && request === sequence.current) setSnapshot(value);
       } catch (reason) {
-        if (alive.current && request === sequence.current)
-          setError(String(reason));
+        if (alive.current && request === sequence.current) {
+          telemetryError.current = String(reason);
+          setError(telemetryError.current);
+        }
       } finally {
         if (alive.current && request === sequence.current) {
           if (focusDiagnostics) {
@@ -193,7 +215,7 @@ export default function QuickAccess() {
         }
       }
     },
-    [focusDiagnostics],
+    [focusDiagnostics, automatic],
   );
   async function hide() {
     if (activeNavigation.current) {
@@ -230,11 +252,13 @@ export default function QuickAccess() {
       const before = nativeStatus.current;
       if (before && status.epoch < before.epoch) return;
       nativeStatus.current = status;
+      setVisibility({ visible: status.visible, epoch: status.epoch });
       setHint(status.shortcutHint);
       setNotice(status.notice);
       if (status.visible && (!before?.visible || before.epoch !== status.epoch))
         opened();
       if (!status.visible) {
+        automatic.invalidate();
         sequence.current += 1;
         if (focusDiagnostics) {
           cancelDiagnosticDelay.current?.();
@@ -331,6 +355,7 @@ export default function QuickAccess() {
           }),
         () =>
           onProviderChange(() => {
+            automatic.invalidate();
             void quickAccessStatus()
               .then((status) => {
                 if (!disposed) {
@@ -396,8 +421,9 @@ export default function QuickAccess() {
       stops.forEach((stop) => stop());
       document.removeEventListener("keydown", keyboard);
     };
-    // Native open events own refresh; there is no polling or frontend visibility flag.
-  }, [focusDiagnostics, refresh]);
+    // Native openings own foreground refresh. Renderer interest cannot establish
+    // automatic eligibility without current native visibility and epoch.
+  }, [focusDiagnostics, refresh, automatic]);
   const source =
     snapshot?.source === "windows"
       ? "LIVE WINDOWS"
@@ -465,6 +491,13 @@ export default function QuickAccess() {
         )}
       </section>
       {loading && <p role="status">Reading battery information…</p>}
+      {automaticError && (
+        <p className="qam-error">
+          {snapshot
+            ? automaticError
+            : automaticError.replace("Previous reading — ", "")}
+        </p>
+      )}
       {error && (
         <div className="qam-error" role="alert">
           {error}

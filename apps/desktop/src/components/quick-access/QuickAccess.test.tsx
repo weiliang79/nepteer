@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -89,6 +90,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -1477,3 +1479,156 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+import * as automaticCore from "@tauri-apps/api/core";
+import * as automaticEvents from "@tauri-apps/api/event";
+import type { Interest, AutomaticResult } from "@/lib/automatic-bindings";
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: vi.fn(() => false),
+  invoke: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+beforeEach(() => {
+  vi.mocked(automaticCore.isTauri).mockReturnValue(false);
+});
+async function qamAutomatic() {
+  let receive!: (event: { payload: AutomaticResult }) => void;
+  vi.mocked(automaticCore.isTauri).mockReturnValue(true);
+  vi.mocked(automaticCore.invoke).mockImplementation(async (command) => {
+    expect(command).toBe("telemetry_refresh_interest");
+    return { lease: "quick-access:1", visible: true };
+  });
+  vi.mocked(automaticEvents.listen).mockImplementation(
+    async (name, callback) => {
+      if (name === "telemetry-refresh") receive = callback as typeof receive;
+      return vi.fn();
+    },
+  );
+  render(<QuickAccess />);
+  await screen.findByText("78 %");
+  const current = () =>
+    vi
+      .mocked(automaticCore.invoke)
+      .mock.calls.map(([, args]) => (args as { request: Interest }).request)
+      .filter((r) => r.operation === "update")
+      .at(-1)! as Extract<Interest, { operation: "update" }>;
+  await waitFor(() => expect(current().pending).toBe(false));
+  const event = (changes: Partial<AutomaticResult> = {}) => ({
+    lease: "quick-access:1",
+    revision: current().revision,
+    epoch: 1,
+    generation: "0",
+    cycle: "1",
+    snapshot: fixture,
+    error: null,
+    ...changes,
+  });
+  return {
+    event,
+    send: async (value: AutomaticResult) => {
+      await act(async () => receive({ payload: value }));
+    },
+  };
+}
+test("R25 R26 R33 QAM quiet completion preserves expanded section voluntary focus and control identity", async () => {
+  const h = await qamAutomatic();
+  const user = userEvent.setup();
+  const settings = screen.getByRole("button", { name: /Settings/ });
+  await user.click(settings);
+  const refresh = screen.getByRole("button", { name: "Refresh battery" });
+  const light = screen.getByRole("button", { name: "Light" });
+  light.focus();
+  await h.send(
+    h.event({
+      snapshot: { ...fixture, batteryPercent: 80, chargeState: "charging" },
+    }),
+  );
+  expect(screen.getByText("80 %")).toBeInTheDocument();
+  expect(light).toHaveFocus();
+  expect(settings).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Refresh battery" })).toBe(refresh);
+  expect(refresh).toHaveAttribute("aria-disabled", "false");
+  expect(
+    screen.queryByText("Reading battery information…"),
+  ).not.toBeInTheDocument();
+  expect(getTelemetry).toHaveBeenCalledTimes(1);
+  await h.send(h.event({ cycle: "2", snapshot: null, error: "failure" }));
+  expect(screen.getByText(/Previous reading/)).toBeInTheDocument();
+  expect(screen.getByText("80 %")).toBeInTheDocument();
+  await h.send(
+    h.event({
+      cycle: "3",
+      snapshot: { ...fixture, batteryPercent: null, batteryStatus: "unknown" },
+    }),
+  );
+  expect(screen.queryByText("80 %")).not.toBeInTheDocument();
+  expect(screen.getByText(/Percentage unknown/)).toBeInTheDocument();
+  expect(light).toHaveFocus();
+  vi.mocked(hideQuickAccess).mockRejectedValueOnce("native hide unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Close Quick Access" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "native hide unavailable",
+  );
+  await h.send(
+    h.event({ cycle: "4", snapshot: { ...fixture, batteryPercent: 81 } }),
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "native hide unavailable",
+  );
+  vi.mocked(getTelemetry).mockRejectedValueOnce("battery IPC unavailable");
+  fireEvent.click(refresh);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "battery IPC unavailable",
+  );
+  await waitFor(() =>
+    expect(refresh).toHaveAttribute("aria-disabled", "false"),
+  );
+  await h.send(
+    h.event({ cycle: "5", snapshot: { ...fixture, batteryPercent: 82 } }),
+  );
+  expect(screen.getByText("82 %")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+test("R10 R19 R27 QAM hide reopen and newer manual work reject old automatic events", async () => {
+  const h = await qamAutomatic();
+  const old = h.event();
+  await act(async () => changed({ ...status, visible: false, epoch: 2 }));
+  await act(async () => changed({ ...status, visible: true, epoch: 3 }));
+  await waitFor(() => expect(getTelemetry).toHaveBeenCalledTimes(2));
+  await h.send({ ...old, snapshot: { ...fixture, batteryPercent: 99 } });
+  expect(screen.queryByText("99 %")).not.toBeInTheDocument();
+  let resolve!: (value: Snapshot) => void;
+  vi.mocked(getTelemetry).mockReturnValueOnce(
+    new Promise((yes) => {
+      resolve = yes;
+    }),
+  );
+  const refresh = screen.getByRole("button", { name: "Refresh battery" });
+  fireEvent.click(refresh);
+  await h.send({ ...old, cycle: "2" });
+  expect(refresh).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("Reading battery information…")).toBeInTheDocument();
+  await act(async () => resolve({ ...fixture, batteryPercent: 82 }));
+  await h.send({ ...old, cycle: "3" });
+  expect(screen.getByText("82 %")).toBeInTheDocument();
+});
+test("R28 automatic event cannot unlock diagnostic Slow Refresh or activate its delay", async () => {
+  vi.stubEnv("VITE_ENABLE_QAM_FOCUS_DIAGNOSTICS", "true");
+  const h = await qamAutomatic();
+  const old = h.event();
+  vi.useFakeTimers();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Test Slow Refresh (5s)" }),
+  );
+  await h.send(old);
+  expect(
+    screen.getByRole("button", { name: "Refresh battery" }),
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("Reading battery information…")).toBeInTheDocument();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(
+    screen.getByRole("button", { name: "Refresh battery" }),
+  ).toHaveAttribute("aria-disabled", "false");
+});

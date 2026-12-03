@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-telemetry-refresh-interest"
+description = "Enables the telemetry_refresh_interest command without any pre-configured scope."
+commands.allow = ["telemetry_refresh_interest"]
+
+[[permission]]
+identifier = "deny-telemetry-refresh-interest"
+description = "Denies the telemetry_refresh_interest command without any pre-configured scope."
+commands.deny = ["telemetry_refresh_interest"]

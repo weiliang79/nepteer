@@ -179,7 +179,7 @@ impl Drop for PowerPermit {
 #[derive(Clone, Copy)]
 pub(crate) struct Selection {
     pub mode: ProviderMode,
-    generation: u64,
+    pub(super) generation: u64,
 }
 struct Selected {
     value: Selection,
@@ -196,6 +196,20 @@ impl Default for Session {
     }
 }
 impl Session {
+    pub(super) fn source(&self, selection: Selection) -> DataSource {
+        selected_source(selection.mode, self.host_is_windows)
+    }
+    pub(super) fn publish(&self, selection: Selection, publish: impl FnOnce()) {
+        let Ok(selected) = self.selected.lock() else {
+            return;
+        };
+        if !self.coordinator.is_closed()
+            && !selected.exhausted
+            && selected.value.generation == selection.generation
+        {
+            publish();
+        }
+    }
     pub(super) fn new(coordinator: Arc<Coordinator>, host_is_windows: bool) -> Self {
         Self {
             selected: Mutex::new(Selected {

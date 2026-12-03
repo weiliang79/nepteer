@@ -19,7 +19,34 @@ async fn get_telemetry<R: tauri::Runtime>(
     if changed {
         let _ = app.emit_to(quick_access::LABEL, "provider-changed", ());
     }
+    let automatic = app.state::<Arc<telemetry::automatic::Automatic>>();
+    let _foreground = automatic
+        .foreground(telemetry::automatic::Consumer::from_label(window.label())?)
+        .ok();
     session.read(selected).await
+}
+
+#[tauri::command]
+async fn telemetry_refresh_interest<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+    request: telemetry::automatic::Interest,
+) -> Result<telemetry::automatic::Acknowledgement, String> {
+    let consumer = telemetry::automatic::Consumer::from_label(window.label())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let visible = telemetry::automatic::native_visibility(&app)[match consumer {
+            telemetry::automatic::Consumer::Main => 0,
+            telemetry::automatic::Consumer::Qam => 1,
+        }]
+        .visible;
+        let mut result = app
+            .state::<Arc<telemetry::automatic::Automatic>>()
+            .interest(consumer, request, std::time::Instant::now())?;
+        result.visible = visible;
+        Ok(result)
+    })
+    .await
+    .map_err(|_| "Automatic battery refresh unavailable; use manual Refresh.".to_string())?
 }
 
 async fn qam_operation<R: tauri::Runtime>(
@@ -246,6 +273,7 @@ async fn neptune_shortcut_status<R: tauri::Runtime>(
     app.state::<neptune::Diagnostics>().shortcut_status()
 }
 pub fn request_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    app.state::<Arc<telemetry::automatic::Automatic>>().close();
     app.state::<Arc<Session>>().coordinator.close();
     let state = app.state::<neptune::Diagnostics>();
     if state.shutdown_complete() {
@@ -269,10 +297,22 @@ fn configure_with_session<R: tauri::Runtime>(
 ) -> tauri::Builder<R> {
     builder
         .manage(session)
+        .manage(Arc::new(telemetry::automatic::Automatic::default()))
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                if let Ok(consumer) = telemetry::automatic::Consumer::from_label(webview.label()) {
+                    webview
+                        .app_handle()
+                        .state::<Arc<telemetry::automatic::Automatic>>()
+                        .invalidate(consumer);
+                }
+            }
+        })
         .manage(quick_access::State::default())
         .manage(neptune::Diagnostics::default())
         .invoke_handler(tauri::generate_handler![
             get_telemetry,
+            telemetry_refresh_interest,
             show_quick_access,
             hide_quick_access,
             toggle_quick_access,
@@ -304,6 +344,12 @@ pub fn run() {
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyQ);
     let app = configure(tauri::Builder::default())
         .setup(move |app| {
+            if cfg!(windows) {
+                let automatic = app.state::<Arc<telemetry::automatic::Automatic>>();
+                if automatic.start(app.handle().clone()).is_err() {
+                    automatic.close(); // Automatic failure must preserve manual telemetry.
+                }
+            }
             // Failure to create the initial hidden panel is recoverable through the dashboard.
             if quick_access::initialize(app.handle()).is_err() {
                 quick_access::initialization_failed(app.handle());
@@ -333,6 +379,7 @@ pub fn run() {
         .expect("Nepteer could not start");
     app.run(|app, event| {
         if let tauri::RunEvent::ExitRequested { api, .. } = &event {
+            app.state::<Arc<telemetry::automatic::Automatic>>().close();
             app.state::<Arc<Session>>().coordinator.close();
             if !app.state::<neptune::Diagnostics>().shutdown_complete() {
                 api.prevent_exit();
@@ -340,6 +387,7 @@ pub fn run() {
             }
         }
         if matches!(event, tauri::RunEvent::Exit) {
+            app.state::<Arc<telemetry::automatic::Automatic>>().close();
             app.state::<Arc<Session>>().coordinator.close();
             if let Some(shortcuts) =
                 app.try_state::<tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>>()

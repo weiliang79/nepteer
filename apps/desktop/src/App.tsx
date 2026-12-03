@@ -7,6 +7,7 @@ import { usePreferences, type Preferences } from "@/lib/preferences";
 import { version } from "@/lib/app-info";
 import { showQuickAccess, quickAccessStatus } from "@/lib/quick-access";
 import type { ProviderMode, Snapshot } from "@/lib/bindings";
+import { useAutomaticTelemetry } from "@/lib/automatic-telemetry";
 
 const sections = [
   "Dashboard",
@@ -29,6 +30,19 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [request, setRequest] = useState(0);
+  const [automaticError, setAutomaticError] = useState<string | null>(null);
+  const automatic = useAutomaticTelemetry({
+    presented: section === "Dashboard" && mode === "auto",
+    pending: loading,
+    epoch: null,
+    onSnapshot: (value) => {
+      setSnapshot(value);
+      setError(null);
+      setAutomaticError(null);
+    },
+    onFailure: setAutomaticError,
+    onRestore: refresh,
+  });
   useEffect(() => {
     let active = true;
     void quickAccessStatus()
@@ -55,6 +69,7 @@ export default function App() {
   }
   useEffect(() => {
     let active = true;
+    automatic.invalidate();
     getTelemetry(mode)
       .then((value) => {
         if (active) setSnapshot(value);
@@ -69,8 +84,10 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [request, mode]);
+  }, [request, mode, automatic]);
   function refresh() {
+    automatic.invalidate();
+    setAutomaticError(null);
     setLoading(true);
     setError(null);
     setSnapshot(null);
@@ -85,6 +102,13 @@ export default function App() {
       : loading
         ? "READING PROVIDER"
         : "SOURCE UNAVAILABLE";
+  function selectSection(next: Section) {
+    if (next !== section) {
+      automatic.invalidate();
+      if (next === "Dashboard" && mode === "auto" && !loading) refresh();
+      setSection(next);
+    }
+  }
   function selectMode(next: ProviderMode) {
     setMode(next);
     refresh();
@@ -111,7 +135,7 @@ export default function App() {
               variant="ghost"
               className={`nav-item ${section === item ? "selected" : ""}`}
               aria-current={section === item ? "page" : undefined}
-              onClick={() => setSection(item)}
+              onClick={() => selectSection(item)}
             >
               <span className="nav-number" aria-hidden="true">
                 0{index + 1}
@@ -194,6 +218,13 @@ export default function App() {
           </div>
           {section === "Dashboard" && (
             <>
+              {automaticError && (
+                <p className="state-message">
+                  {snapshot
+                    ? automaticError
+                    : automaticError.replace("Previous reading — ", "")}
+                </p>
+              )}
               {loading && (
                 <p role="status" className="state-message">
                   Reading the selected Rust provider…
@@ -390,7 +421,7 @@ export default function App() {
                     {new Date(snapshot.capturedAtUnixMs).toLocaleString()} ·{" "}
                     {isMock
                       ? "Refresh repeats the same samples."
-                      : "Manual refresh only; no background polling."}
+                      : "Battery refreshes automatically while visible."}
                   </p>
                 </>
               )}
@@ -505,7 +536,10 @@ export default function App() {
                     ? "Live sensors, power profiles and safe restoration need hardware research and validation."
                     : "Steam buttons, trackpads and input mapping need dedicated Windows hardware research."}
               </p>
-              <Button variant="outline" onClick={() => setSection("Dashboard")}>
+              <Button
+                variant="outline"
+                onClick={() => selectSection("Dashboard")}
+              >
                 Back to dashboard
               </Button>
             </section>

@@ -6,3 +6,4 @@ dist
 AGENTS.md
 CODEX_STEP1_PROMPT.md
 apps/desktop/src/lib/bindings.ts
+apps/desktop/src/lib/automatic-bindings.ts
