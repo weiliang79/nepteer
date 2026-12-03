@@ -193,9 +193,10 @@ impl Automatic {
                 slot.epoch = epoch;
                 slot.withdrawn = false;
                 slot.delivery = None;
-                if pending {
-                    state.deadline = None;
-                } else if state.deadline.is_none() && !state.outstanding {
+                // Renderer pending is priority only while natively eligible.
+                // Reconciliation/handoff apply that policy with fresh visibility;
+                // an ineligible renderer must not reset another consumer's deadline.
+                if !pending && state.deadline.is_none() && !state.outstanding {
                     state.deadline = Some(now + AUTOMATIC_REFRESH_INTERVAL);
                 }
                 token
@@ -277,6 +278,13 @@ impl Automatic {
     fn eligible(slot: &Slot, visibility: Visibility) -> bool {
         slot.presented && !slot.withdrawn && visibility.visible && slot.epoch == visibility.epoch
     }
+    fn foreground_priority(state: &State, visibility: [Visibility; 2]) -> bool {
+        state.slots.iter().zip(visibility).any(|(slot, visible)| {
+            // Native request guards remain global, independently of renderer
+            // interest. Actual power permits belong to Session's submitted jobs.
+            slot.foreground != 0 || (slot.pending && Self::eligible(slot, visible))
+        })
+    }
     fn begin(
         &self,
         now: Instant,
@@ -300,7 +308,7 @@ impl Automatic {
             state.deadline = None;
             return None;
         }
-        if state.outstanding || state.slots.iter().any(|s| s.foreground != 0 || s.pending) {
+        if state.outstanding || Self::foreground_priority(&state, visibility) {
             state.deadline = None;
             return None;
         }
@@ -352,9 +360,14 @@ impl Automatic {
     ) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.outstanding = false; // Session::read has awaited the actual submitted task.
-        if !state.closed {
-            state.deadline = Some(now + AUTOMATIC_REFRESH_INTERVAL);
-        }
+        let eligible = state
+            .slots
+            .iter()
+            .zip(visibility)
+            .any(|(slot, v)| Self::eligible(slot, v));
+        state.deadline =
+            (!state.closed && eligible && !Self::foreground_priority(&state, visibility))
+                .then_some(now + AUTOMATIC_REFRESH_INTERVAL);
         if state.closed
             || result
                 .as_ref()
@@ -395,15 +408,21 @@ impl Automatic {
     }
     fn acquire(
         &self,
-        cycle: &Cycle,
+        cycle: &mut Cycle,
         session: &Arc<Session>,
+        observe_visibility: impl FnOnce() -> [Visibility; 2],
     ) -> impl std::future::Future<Output = Result<Snapshot, String>> {
+        // Handoff uses new native observations, not begin's reservation sample.
+        // Queries may dispatch to the native event loop: hold neither scheduler
+        // nor provider-selection locks here. These are sequential observations,
+        // not atomic cross-window visibility or a native cancellation guarantee.
+        let visibility = observe_visibility();
         let prepared = {
             let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let interested = cycle.recipients.iter().any(|recipient| {
+            cycle.recipients.retain(|recipient| {
                 let slot = &state.slots[recipient.consumer.index()];
-                slot.presented
-                    && !slot.withdrawn
+                Self::eligible(slot, visibility[recipient.consumer.index()])
+                    && slot.delivery.is_none()
                     && slot.lease == recipient.lease
                     && slot.revision == recipient.revision
                     && slot.manual == recipient.manual
@@ -411,7 +430,7 @@ impl Automatic {
             });
             if state.closed {
                 Err(super::coordinator::CLOSED.to_string())
-            } else if !interested || state.slots.iter().any(|s| s.foreground != 0 || s.pending) {
+            } else if cycle.recipients.is_empty() || Self::foreground_priority(&state, visibility) {
                 Err(super::coordinator::BUSY.to_string())
             } else {
                 // Session::read reserves/submits synchronously, before returning
@@ -447,11 +466,15 @@ impl Automatic {
                         .ok()
                         .map(|v| v.0)
                         .filter(|s| session.source(*s) == DataSource::Windows);
-                    if let Some(cycle) = scheduler.begin(Instant::now(), visibility, selection) {
+                    if let Some(mut cycle) = scheduler.begin(Instant::now(), visibility, selection)
+                    {
                         // One scheduler owner awaits this exact operation. Hiding/provider
                         // changes never replace it or release its real native permit.
-                        let result =
-                            tauri::async_runtime::block_on(scheduler.acquire(&cycle, &session));
+                        let result = tauri::async_runtime::block_on(scheduler.acquire(
+                            &mut cycle,
+                            &session,
+                            || native_visibility(&app),
+                        ));
                         scheduler.finish(
                             cycle,
                             result,

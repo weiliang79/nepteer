@@ -110,8 +110,8 @@ fn run(
     let selection = session.select(None).unwrap().0;
     let live = (session.source(selection) == DataSource::Windows).then_some(selection);
     let mut events = Vec::new();
-    if let Some(cycle) = s.begin(now, v, live) {
-        let result = tauri::async_runtime::block_on(s.acquire(&cycle, session));
+    if let Some(mut cycle) = s.begin(now, v, live) {
+        let result = tauri::async_runtime::block_on(s.acquire(&mut cycle, session, || v));
         s.finish(cycle, result, now, v, session, |c, e| events.push((c, e)));
     }
     events
@@ -328,14 +328,14 @@ fn r11_r12_r15_r17_r31_r35_actual_pending_task_retains_ownership_and_no_replacem
     let session = Arc::new(Session::new(coordinator, true));
     let lease = register(&s, Consumer::Main, now, None);
     let selection = session.select(None).unwrap().0;
-    let cycle = s
+    let mut cycle = s
         .begin(
             now + AUTOMATIC_REFRESH_INTERVAL,
             visible(true, false, 1),
             Some(selection),
         )
         .unwrap();
-    let automatic = s.acquire(&cycle, &session);
+    let automatic = s.acquire(&mut cycle, &session, || visible(true, true, 1));
     entered_rx.recv().unwrap();
     s.interest(
         Consumer::Main,
@@ -410,10 +410,10 @@ fn r13_r14_r18_manual_priority_fences_automatic_without_unlocking_manual() {
         .is_none());
     drop(before_deadline);
     let due = s.state.lock().unwrap().deadline.unwrap();
-    let cycle = s
+    let mut cycle = s
         .begin(due, visible(true, true, 1), Some(selection))
         .unwrap();
-    let automatic = s.acquire(&cycle, &session);
+    let automatic = s.acquire(&mut cycle, &session, || visible(true, true, 1));
     let foreground = s.foreground(Consumer::Main).unwrap();
     let newer = tauri::async_runtime::block_on(session.read(selection)).unwrap();
     let old = tauri::async_runtime::block_on(automatic);
@@ -720,14 +720,15 @@ fn r05_r36_actual_targeted_event_transport_reaches_only_the_named_webview() {
     let (s, session, _, _) = setup(true);
     let now = Instant::now();
     register(&s, Consumer::Main, now, None);
-    let cycle = s
+    let mut cycle = s
         .begin(
             now + AUTOMATIC_REFRESH_INTERVAL,
             visible(true, true, 1),
             Some(session.select(None).unwrap().0),
         )
         .unwrap();
-    let result = tauri::async_runtime::block_on(s.acquire(&cycle, &session));
+    let result =
+        tauri::async_runtime::block_on(s.acquire(&mut cycle, &session, || visible(true, true, 1)));
     s.finish(
         cycle,
         result,
@@ -929,7 +930,7 @@ fn r38_close_withdraw_or_manual_between_cycle_reservation_and_submission_skips_n
         let (s, session, power, identity) = setup(true);
         let now = Instant::now();
         let lease = register(&s, Consumer::Main, now, None);
-        let cycle = s
+        let mut cycle = s
             .begin(
                 now + AUTOMATIC_REFRESH_INTERVAL,
                 visible(true, false, 1),
@@ -952,7 +953,9 @@ fn r38_close_withdraw_or_manual_between_cycle_reservation_and_submission_skips_n
             )
             .unwrap();
         }
-        let result = tauri::async_runtime::block_on(s.acquire(&cycle, &session));
+        let result = tauri::async_runtime::block_on(
+            s.acquire(&mut cycle, &session, || visible(true, true, 1)),
+        );
         assert!(result.is_err());
         assert_eq!(power.load(Ordering::SeqCst), 0);
         assert_eq!(identity.load(Ordering::SeqCst), 0);
@@ -975,4 +978,504 @@ fn r38_close_withdraw_or_manual_between_cycle_reservation_and_submission_skips_n
             DataSource::Mock
         );
     }
+}
+
+#[test]
+fn r39_ineligible_dashboard_pending_after_native_foreground_completion_does_not_starve_qam() {
+    let (s, session, power, _) = setup(true);
+    let now = Instant::now();
+    let main = register(&s, Consumer::Main, now, None);
+    register(&s, Consumer::Qam, now, Some(1));
+    let selection = session.select(None).unwrap().0;
+    let foreground = s.foreground(Consumer::Main).unwrap();
+    s.interest(
+        Consumer::Main,
+        update(&main, 2, true, true, None, None),
+        now,
+    )
+    .unwrap();
+    // Actual native work returns, but the minimized renderer cannot clear pending.
+    tauri::async_runtime::block_on(session.read(selection)).unwrap();
+    assert_eq!(power.load(Ordering::SeqCst), 1);
+    let current = visible(false, true, 1);
+    assert!(s.begin(now, current, Some(selection)).is_none());
+    drop(foreground);
+    let due = s.state.lock().unwrap().deadline.unwrap();
+    let mut cycle = s
+        .begin(due, current, Some(selection))
+        .expect("stale hidden Dashboard pending must not suppress eligible QAM");
+    let result = tauri::async_runtime::block_on(s.acquire(&mut cycle, &session, || current));
+    let mut events = Vec::new();
+    s.finish(cycle, result, due, current, &session, |c, e| {
+        events.push((c, e))
+    });
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].0, Consumer::Qam);
+    assert_eq!(power.load(Ordering::SeqCst), 2);
+    assert!(s.state.lock().unwrap().slots[0].pending);
+    ack(&s, Consumer::Qam, &events[0].1, due);
+    assert!(s
+        .begin(due + Duration::from_secs(4), current, Some(selection))
+        .is_none());
+    assert_eq!(
+        run(&s, &session, due + AUTOMATIC_REFRESH_INTERVAL, current).len(),
+        1
+    );
+    assert_eq!(power.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn r42_native_ineligibility_between_reservation_and_handoff_skips_submission() {
+    for (main, qam, current) in [
+        (true, false, visible(false, false, 1)), // Dashboard hide/minimize
+        (false, true, visible(false, false, 2)), // QAM hide
+        (false, true, visible(false, true, 3)),  // QAM remains visible in a new epoch
+        (true, true, visible(false, false, 2)),  // last eligible consumers disappear
+    ] {
+        let (s, session, power, identity) = setup(true);
+        let now = Instant::now();
+        if main {
+            register(&s, Consumer::Main, now, None);
+        }
+        if qam {
+            register(&s, Consumer::Qam, now, Some(1));
+        }
+        let mut cycle = s
+            .begin(
+                now + AUTOMATIC_REFRESH_INTERVAL,
+                visible(main, qam, 1),
+                Some(session.select(None).unwrap().0),
+            )
+            .unwrap();
+        // Change only native state: no renderer withdrawal/update is delivered.
+        let result = tauri::async_runtime::block_on(s.acquire(&mut cycle, &session, || current));
+        assert!(cycle.recipients.is_empty());
+        assert_eq!(
+            result.as_ref().unwrap_err(),
+            super::super::coordinator::BUSY
+        );
+        s.finish(
+            cycle,
+            result,
+            now + AUTOMATIC_REFRESH_INTERVAL,
+            current,
+            &session,
+            |_, _| panic!("ineligible result"),
+        );
+        assert!(!s.state.lock().unwrap().outstanding);
+        assert!(s.state.lock().unwrap().deadline.is_none());
+        assert_eq!(power.load(Ordering::SeqCst), 0);
+        assert_eq!(identity.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[test]
+fn r40_ineligible_pending_updates_keep_other_consumers_deadline_and_epoch_policy() {
+    for (consumer, presented, current) in [
+        (Consumer::Qam, true, visible(true, false, 2)),
+        (Consumer::Qam, true, visible(true, true, 3)),
+        (Consumer::Main, false, visible(true, true, 1)),
+    ] {
+        let (s, session, power, _) = setup(true);
+        let now = Instant::now();
+        let main = register(&s, Consumer::Main, now, None);
+        let qam = register(&s, Consumer::Qam, now, Some(1));
+        let selection = session.select(None).unwrap().0;
+        let foreground = s.foreground(consumer).unwrap();
+        tauri::async_runtime::block_on(session.read(selection)).unwrap();
+        drop(foreground);
+        let due = s.state.lock().unwrap().deadline.unwrap();
+        let (lease, epoch, target) = match consumer {
+            Consumer::Main => (&main, None, Consumer::Qam),
+            Consumer::Qam => (&qam, Some(1), Consumer::Main),
+        };
+        // A delayed renderer update may arrive after actual native completion.
+        s.interest(
+            consumer,
+            update(lease, 2, presented, true, epoch, None),
+            due - Duration::from_secs(1),
+        )
+        .unwrap();
+        assert_eq!(s.state.lock().unwrap().deadline, Some(due));
+        let mut cycle = s
+            .begin(due, current, Some(selection))
+            .expect("ineligible pending must not postpone another consumer");
+        let result = tauri::async_runtime::block_on(s.acquire(&mut cycle, &session, || current));
+        let mut targets = Vec::new();
+        s.finish(cycle, result, due, current, &session, |c, _| {
+            targets.push(c)
+        });
+        assert_eq!(targets, vec![target]);
+        assert_eq!(power.load(Ordering::SeqCst), 2);
+        assert!(s.state.lock().unwrap().slots[consumer.index()].pending);
+        assert!(s
+            .begin(
+                due + Duration::from_secs(100),
+                visible(false, false, 3),
+                Some(selection)
+            )
+            .is_none());
+        assert!(s.state.lock().unwrap().deadline.is_none());
+        assert_eq!(power.load(Ordering::SeqCst), 2);
+    }
+}
+
+#[test]
+fn r41_eligible_manual_diagnostic_pending_and_native_foreground_keep_priority_at_both_boundaries() {
+    for consumer in [Consumer::Main, Consumer::Qam] {
+        for native in [false, true] {
+            let (s, session, power, _) = setup(true);
+            let now = Instant::now();
+            let main = register(&s, Consumer::Main, now, None);
+            let qam = register(&s, Consumer::Qam, now, Some(1));
+            let selection = session.select(None).unwrap().0;
+            let due = now + AUTOMATIC_REFRESH_INTERVAL;
+            let mut cycle = s
+                .begin(due, visible(true, true, 1), Some(selection))
+                .unwrap();
+            let (lease, epoch) = match consumer {
+                Consumer::Main => (&main, None),
+                Consumer::Qam => (&qam, Some(1)),
+            };
+            let foreground = if native {
+                Some(s.foreground(consumer).unwrap())
+            } else {
+                None
+            };
+            // Renderer pending is the same field for ordinary manual and Slow Refresh.
+            // In the native case the owner becomes hidden/withdrawn but stays real.
+            if native {
+                s.interest(
+                    consumer,
+                    Interest::Withdraw {
+                        lease: lease.clone(),
+                        revision: 2,
+                    },
+                    due,
+                )
+                .unwrap();
+            } else {
+                s.interest(consumer, update(lease, 2, true, true, epoch, None), due)
+                    .unwrap();
+            }
+            let current = if native {
+                visible(consumer != Consumer::Main, consumer != Consumer::Qam, 1)
+            } else {
+                visible(true, true, 1)
+            };
+            let result =
+                tauri::async_runtime::block_on(s.acquire(&mut cycle, &session, || current));
+            assert_eq!(
+                result.as_ref().unwrap_err(),
+                super::super::coordinator::BUSY
+            );
+            assert_eq!(power.load(Ordering::SeqCst), 0);
+            s.finish(cycle, result, due, current, &session, |_, _| {
+                panic!("priority skip is not a result")
+            });
+            let probe = if native {
+                due
+            } else {
+                due + Duration::from_secs(100)
+            };
+            assert!(s.begin(probe, current, Some(selection)).is_none());
+            assert!(s.state.lock().unwrap().deadline.is_none());
+            drop(foreground);
+            let clear = due + Duration::from_secs(101);
+            if !native {
+                s.interest(consumer, update(lease, 3, true, false, epoch, None), clear)
+                    .unwrap();
+            }
+            // Use the explicit currently armed deadline; no real elapsed-time assumption.
+            let next = if native {
+                s.state.lock().unwrap().deadline.unwrap()
+            } else {
+                clear + AUTOMATIC_REFRESH_INTERVAL
+            };
+            assert!(s
+                .begin(next - Duration::from_nanos(1), current, Some(selection))
+                .is_none());
+            assert_eq!(
+                run(&s, &session, next, current).len(),
+                if native { 1 } else { 2 }
+            );
+            assert_eq!(power.load(Ordering::SeqCst), 1);
+        }
+    }
+}
+
+#[test]
+fn r43_handoff_keeps_only_still_eligible_recipients_for_one_shared_acquisition() {
+    for (current, target) in [
+        (visible(false, true, 1), Consumer::Qam),
+        (visible(true, false, 2), Consumer::Main),
+        (visible(true, true, 3), Consumer::Main),
+    ] {
+        let (s, session, power, _) = setup(true);
+        let now = Instant::now();
+        let main = register(&s, Consumer::Main, now, None);
+        let qam = register(&s, Consumer::Qam, now, Some(1));
+        let selection = session.select(None).unwrap().0;
+        let mut cycle = s
+            .begin(
+                now + AUTOMATIC_REFRESH_INTERVAL,
+                visible(true, true, 1),
+                Some(selection),
+            )
+            .unwrap();
+        let (blocked, lease, epoch) = if target == Consumer::Main {
+            (Consumer::Qam, &qam, Some(1))
+        } else {
+            (Consumer::Main, &main, None)
+        };
+        s.interest(
+            blocked,
+            update(lease, 2, true, true, epoch, None),
+            now + AUTOMATIC_REFRESH_INTERVAL,
+        )
+        .unwrap();
+        let result = tauri::async_runtime::block_on(s.acquire(&mut cycle, &session, || current));
+        assert_eq!(cycle.recipients.len(), 1);
+        assert_eq!(cycle.recipients[0].consumer, target);
+        assert_eq!(power.load(Ordering::SeqCst), 1);
+        let mut events = Vec::new();
+        // A consumer that was excluded at admission cannot rejoin this old read.
+        s.finish(
+            cycle,
+            result,
+            now + AUTOMATIC_REFRESH_INTERVAL,
+            visible(true, true, if target == Consumer::Main { 3 } else { 1 }),
+            &session,
+            |c, e| events.push((c, e)),
+        );
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, target);
+        assert_eq!(
+            events[0].1.snapshot.as_ref().unwrap().captured_at_unix_ms,
+            1234
+        );
+    }
+}
+
+#[test]
+fn r44_fresh_visibility_queries_run_without_scheduler_or_selection_locks_and_handoff_rechecks_state(
+) {
+    for action in ["close", "withdraw", "pending", "provider"] {
+        let (s, session, power, identity) = setup(true);
+        let now = Instant::now();
+        let lease = register(&s, Consumer::Main, now, None);
+        let mut cycle = s
+            .begin(
+                now + AUTOMATIC_REFRESH_INTERVAL,
+                visible(true, false, 1),
+                Some(session.select(None).unwrap().0),
+            )
+            .unwrap();
+        let queries = AtomicUsize::new(0);
+        let work = s.acquire(&mut cycle, &session, || {
+            queries.fetch_add(1, Ordering::SeqCst);
+            assert!(
+                s.state.try_lock().is_ok(),
+                "window queries must not hold the scheduler lock"
+            );
+            // Exercise the actual provider-selection lock while inside the query adapter.
+            session.select(None).unwrap();
+            match action {
+                "close" => s.close(),
+                "withdraw" => {
+                    s.interest(
+                        Consumer::Main,
+                        Interest::Withdraw {
+                            lease: lease.clone(),
+                            revision: 2,
+                        },
+                        now,
+                    )
+                    .unwrap();
+                }
+                "pending" => {
+                    s.interest(
+                        Consumer::Main,
+                        update(&lease, 2, true, true, None, None),
+                        now,
+                    )
+                    .unwrap();
+                }
+                "provider" => {
+                    session.select(Some(ProviderMode::Mock)).unwrap();
+                }
+                _ => unreachable!(),
+            }
+            visible(true, false, 1)
+        });
+        let result = tauri::async_runtime::block_on(work);
+        assert!(result.is_err());
+        assert_eq!(queries.load(Ordering::SeqCst), 1);
+        assert_eq!(power.load(Ordering::SeqCst), 0);
+        assert_eq!(identity.load(Ordering::SeqCst), 0);
+        s.finish(
+            cycle,
+            result,
+            now,
+            visible(true, false, 1),
+            &session,
+            |_, _| panic!("obsolete publication"),
+        );
+    }
+}
+
+#[test]
+fn r45_visibility_after_admission_retains_real_permits_and_automatic_owner_until_work_drains() {
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let submitted = Arc::new(AtomicUsize::new(0));
+    let power = Arc::new(AtomicUsize::new(0));
+    let identity = Arc::new(AtomicUsize::new(0));
+    let (done, drained) = mpsc::channel();
+    struct Done(mpsc::Sender<()>);
+    impl Drop for Done {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+        }
+    }
+    struct Drain {
+        gate: Arc<(Mutex<bool>, Condvar)>,
+        submitted: Arc<AtomicUsize>,
+        done: mpsc::Receiver<()>,
+    }
+    impl Drop for Drain {
+        fn drop(&mut self) {
+            *self.gate.0.lock().unwrap() = true;
+            self.gate.1.notify_all();
+            for _ in 0..self.submitted.load(Ordering::SeqCst) {
+                self.done.recv().unwrap();
+            }
+        }
+    }
+    let drain = Drain {
+        gate: gate.clone(),
+        submitted: submitted.clone(),
+        done: drained,
+    };
+    let (entered, ready) = mpsc::channel();
+    let g = gate.clone();
+    let p = power.clone();
+    let i = identity.clone();
+    let task_count = submitted.clone();
+    let task_done = done.clone();
+    let coordinator = Arc::new(Coordinator::new(Adapters {
+        power: Arc::new(move || {
+            p.fetch_add(1, Ordering::SeqCst);
+            entered.send(()).unwrap();
+            let mut open = g.0.lock().unwrap();
+            while !*open {
+                open = g.1.wait(open).unwrap();
+            }
+            Ok(PowerReading {
+                ac: 1,
+                flags: 8,
+                percent: 75,
+            })
+        }),
+        identity: Arc::new(move || {
+            i.fetch_add(1, Ordering::SeqCst);
+            Ok(DeviceReading::default())
+        }),
+        timestamp: Arc::new(|| Ok(1234)),
+        spawn: Arc::new(move |job| {
+            submitted.fetch_add(1, Ordering::SeqCst);
+            let done = Done(done.clone());
+            std::thread::Builder::new().spawn(move || {
+                let _done = done;
+                job();
+            })
+        }),
+        submit: Arc::new(move |job| {
+            task_count.fetch_add(1, Ordering::SeqCst);
+            let done = Done(task_done.clone());
+            Ok(tauri::async_runtime::spawn_blocking(move || {
+                let _done = done;
+                job()
+            }))
+        }),
+    }));
+    let session = Arc::new(Session::new(coordinator, true));
+    let s = Arc::new(Automatic::default());
+    let now = Instant::now();
+    register(&s, Consumer::Main, now, None);
+    register(&s, Consumer::Qam, now, Some(1));
+    let selection = session.select(None).unwrap().0;
+    let mut cycle = s
+        .begin(
+            now + AUTOMATIC_REFRESH_INTERVAL,
+            visible(true, true, 1),
+            Some(selection),
+        )
+        .unwrap();
+    let automatic = s.acquire(&mut cycle, &session, || visible(true, true, 1));
+    ready.recv().unwrap();
+    // Visibility/epoch changes after valid admission discard interest, not actual work.
+    let hidden = visible(false, false, 2);
+    assert!(s
+        .begin(now + Duration::from_secs(100), hidden, Some(selection))
+        .is_none());
+    assert!(s.state.lock().unwrap().outstanding);
+    let owner = s.foreground(Consumer::Main).unwrap();
+    let manual = session.read(selection);
+    ready.recv().unwrap();
+    drop(manual);
+    drop(owner); // caller abandonment is not completion of the native job
+    assert_eq!(s.state.lock().unwrap().slots[0].foreground, 0);
+    assert_eq!(
+        tauri::async_runtime::block_on(session.read(selection)).unwrap_err(),
+        super::super::coordinator::BUSY
+    );
+    let mock = session.select(Some(ProviderMode::Mock)).unwrap().0;
+    assert_eq!(
+        tauri::async_runtime::block_on(session.read(mock))
+            .unwrap()
+            .source,
+        DataSource::Mock
+    );
+    let restored = session.select(Some(ProviderMode::Auto)).unwrap().0;
+    assert!(s
+        .begin(
+            now + Duration::from_secs(200),
+            visible(true, false, 2),
+            Some(restored)
+        )
+        .is_none());
+    assert_eq!(power.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        tauri::async_runtime::block_on(session.read(restored)).unwrap_err(),
+        super::super::coordinator::BUSY
+    );
+    drop(drain); // opens gates and drains every submitted power/identity/Mock task, even on unwind
+    let result = tauri::async_runtime::block_on(automatic);
+    assert!(result.is_err());
+    let completed = now + Duration::from_secs(201);
+    s.finish(cycle, result, completed, hidden, &session, |_, _| {
+        panic!("hidden/superseded result")
+    });
+    assert!(!s.state.lock().unwrap().outstanding);
+    assert!(s.begin(completed, hidden, Some(restored)).is_none());
+    assert!(s.state.lock().unwrap().deadline.is_none());
+    assert!(s
+        .begin(completed, visible(true, false, 2), Some(restored))
+        .is_none());
+    assert_eq!(
+        s.state.lock().unwrap().deadline,
+        Some(completed + AUTOMATIC_REFRESH_INTERVAL)
+    );
+    assert_eq!(
+        run(
+            &s,
+            &session,
+            completed + AUTOMATIC_REFRESH_INTERVAL,
+            visible(true, false, 2)
+        )
+        .len(),
+        1
+    );
+    assert_eq!(power.load(Ordering::SeqCst), 3);
+    assert_eq!(identity.load(Ordering::SeqCst), 1);
 }
