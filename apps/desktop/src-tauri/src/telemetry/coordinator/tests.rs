@@ -169,7 +169,7 @@ fn c01_c11_c12_ready_identity_preserves_power_outcomes_and_wire_schema() {
             );
             assert_eq!(count(&s.coordinator), 0);
             let json = serde_json::to_value(value).unwrap();
-            assert_eq!(json.as_object().unwrap().len(), 11);
+            assert_eq!(json.as_object().unwrap().len(), 12);
             for key in ["cpuTemperatureCelsius", "gpuTemperatureCelsius", "fanRpm"] {
                 assert!(json[key].is_null());
             }
@@ -816,6 +816,7 @@ fn c01_c06_c08_c11_c20_c27_mock_runtime_ipc_uses_real_dispatch_and_admission() {
         .deserialize::<serde_json::Value>()
         .unwrap();
     assert_eq!(value["source"], "mock");
+    assert_eq!(value["powerSource"], "offline");
     assert_eq!(count(&s.coordinator), 2);
     assert_eq!(
         tauri::test::get_ipc_response(&main, request(Some(ProviderMode::Auto))).unwrap_err(),
@@ -845,6 +846,7 @@ fn c01_c06_c08_c11_c20_c27_mock_runtime_ipc_uses_real_dispatch_and_admission() {
         .deserialize::<serde_json::Value>()
         .unwrap();
     assert_eq!(value["source"], "windows");
+    assert_eq!(value["powerSource"], "offline");
     assert_eq!(value["device"]["model"], "Jupiter");
     assert_eq!(value["batteryPercent"], 50);
     s.coordinator.close();

@@ -14,6 +14,7 @@ import {
 import { preferenceStore, usePreferences } from "@/lib/preferences";
 import { version } from "@/lib/app-info";
 import { useAutomaticTelemetry } from "@/lib/automatic-telemetry";
+import { batteryStateText } from "@/lib/battery-presentation";
 const items = {
   Performance:
     "Power profiles and sensor controls are planned. No TDP, clocks or fan settings can be changed here.",
@@ -478,11 +479,9 @@ export default function QuickAccess() {
             : "Unavailable"}
         </p>
         <p className="muted">
-          {snapshot?.batteryStatus === "no_battery"
-            ? "No system battery"
-            : snapshot
-              ? `${snapshot.chargeState} · ${snapshot.batteryStatus === "error" ? "Read failed" : snapshot.batteryStatus === "unknown" ? "Percentage unknown" : "Read only"}`
-              : "Open the panel or refresh to read telemetry."}
+          {snapshot
+            ? `${batteryStateText(snapshot)} · ${snapshot.batteryStatus === "unknown" ? "Percentage unknown" : "Read only"}`
+            : "Open the panel or refresh to read telemetry."}
         </p>
         {snapshot?.source === "mock" && (
           <p className="muted">

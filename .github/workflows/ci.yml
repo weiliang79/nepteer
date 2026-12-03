@@ -25,6 +25,7 @@ on:
         research/battery-telemetry-resilience,
         feat/battery-telemetry-resilience,
         feat/automatic-battery-refresh,
+        feat/battery-power-source,
         feat/qam-navigation-ux,
         feat/qam-interaction-refinements,
         feat/qam-functional-settings,
