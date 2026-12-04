@@ -1,4 +1,4 @@
-# Step 6D — CPU temperature feasibility reassessment handoff
+# Step 6D.1 — Hardware monitoring architecture research handoff
 
 ## Current policy — CI Optimization 01
 
@@ -10,7 +10,15 @@ After default-branch registration, use Actions → the exact optional workflow n
 
 Future milestones retain relevant local and standard application checks, exact-commit Windows Desktop CI, packaging, manifests, diagnostics and license inventories; physical Windows acceptance applies when behavior warrants it. Do not automatically require hosted macOS packaging or unrelated standalone probe tests. Historical totals are 199 frontend + 121 Rust application = 320 application tests, plus six optional standalone synthetic CLI tests = 326 when all suites run, with two intentionally ignored exporters. Do not report historical totals as new results.
 
-Step 6D Decision C remains: no suitable CPU acquisition path established. Production CPU/GPU temperature and measured fan RPM remain unavailable with false capabilities. Step 6D.1 library/privilege research (including modern LHM, PawnIO or a helper) is a separate future milestone; no implementation, driver, privilege or dependency change is authorized. v0.5.0-alpha.2 and all battery, lifecycle, controller and safety contracts remain unchanged.
+Step 6D historical Decision C remains correct under its original architecture. [Step 6D.1 research](decisions/step-6d1-hardware-monitoring-architecture.md) selects **Decision B — Credible architecture, conditional feasibility** for an optional isolated .NET monitoring helper with an ordinary-user main application. LibreHardwareMonitorLib 0.9.6 / official PawnIO 2.2.0 / embedded modules 0.2.2 are researched candidates, not adopted dependencies. Driver security/provenance, protection compatibility, minimum CPU initialization, failure semantics, intended-client authentication and complete consumer licensing remain gates. No prototype or physical execution is authorized. Production CPU/GPU temperature and measured fan RPM remain unavailable with false capabilities; asInvoker/uiAccess=false, v0.5.0-alpha.2 and all battery/controller/lifecycle contracts remain unchanged.
+
+## Current milestone — Step 6D.1 research only
+
+The [architecture decision, G1–G12 gates and M01–M55 research acceptance](decisions/step-6d1-hardware-monitoring-architecture.md) distinguish current production from a proposed optional helper. Modern LHM's CPU path uses PawnIO modules without an inspected WinRing0/InpOut fallback, but CPU initialization also attempts RyzenSMU discovery and native failures can resemble zero-valued output. CPU is a conditional source-level candidate; GPU applicability and measured Jupiter fan RPM remain unestablished. No hardware support is claimed.
+
+Verified predecessor: [merged PR #26](https://github.com/weiliang79/nepteer/pull/26), squash `5bad875723d2912e76136376e717cfbff6f09f97`, actual successful [main push Windows-only Desktop CI 47256277747](https://github.com/weiliang79/nepteer/actions/runs/47256277747). Reviewed feature/squash trees match `00254e3da86052164144d2009a7685ac4d0a0456`; no intervening main changes at branch creation. Research branch: `research/hardware-monitoring-architecture` from verified origin/main. Exact final research commit/CI/artifact belong in delivery, separately from predecessor evidence.
+
+Exactly one next action: **Review the findings and separately authorize a focused, non-executing clearance review of the exact official PawnIO 2.2.0 / embedded CPU modules 0.2.2 boundary**, resolving driver security/provenance and the associated minimum-operation, failure-observability and component-rights prerequisites. Do not begin Step 6D.2, open/merge a PR automatically, install/load/execute monitoring components, change privileges/security settings or conduct hardware testing.
 
 ## Historical Step 6D — CPU temperature feasibility reassessment
 
