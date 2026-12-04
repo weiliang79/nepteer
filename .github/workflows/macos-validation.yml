@@ -1,0 +1,48 @@
+name: Optional macOS Validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: foundation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: macos-26-intel
+    env:
+      VITE_ENABLE_QAM_FOCUS_DIAGNOSTICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build:web
+      - run: pnpm rust:check
+      - run: pnpm rust:test
+      - run: pnpm rust:lint
+      - name: Build macOS application bundle
+        if: runner.os == 'macOS'
+        run: pnpm build --bundles app
+      - name: Verify normal production excludes QAM focus diagnostics
+        run: node scripts/verify-qam-focus-build.mjs disabled
+      - name: Record JavaScript licenses
+        run: pnpm licenses:js > javascript-licenses.json
+      - name: Record Rust licenses
+        run: pnpm licenses:rust > rust-licenses.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-licenses-${{ runner.os }}-${{ github.sha }}
+          path: |
+            javascript-licenses.json
+            rust-licenses.json
