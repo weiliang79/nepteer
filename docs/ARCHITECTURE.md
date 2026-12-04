@@ -1,6 +1,18 @@
 # Architecture
 
-## Step 6D — CPU temperature feasibility reassessment
+## Current policy — CI Optimization 01
+
+[CI Optimization 01 decision and acceptance record](decisions/ci-optimization-01-streamline-desktop-ci.md) supersedes earlier routine runner requirements prospectively. Desktop CI (`.github/workflows/ci.yml`) now requires one Windows application job, `validate (windows-latest)`, with full tests, NSIS packaging, extracted asInvoker/uiAccess=false manifest verification, normal diagnostic exclusion and license inventories. Existing historical CI records retain their original scope.
+
+macOS remains a supported development environment with local Mock behavior and all applicable local checks. Hosted **Optional macOS Validation** (`macos-validation.yml`, `macos-26-intel`) and **Optional HWiNFO Probe Validation** (`hwinfo-probe-validation.yml`, Windows) run only on explicit `workflow_dispatch`. Neither is automatically required for unrelated milestones. Consider them for macOS/cross-platform changes, probe source/dependency changes, compatibility issues or an explicit maintainer request. Report unexecuted optional suites as not run/outside scope.
+
+After default-branch registration, use Actions → the exact optional workflow name → Run workflow → select the intended code branch/ref. Alternatively use `gh workflow run macos-validation.yml --ref <code-ref>` or `gh workflow run hwinfo-probe-validation.yml --ref <code-ref>`. New optional hosted execution is deferred before registration; prior jobs do not prove relocated workflow execution. Dispatch authorizes build/synthetic validation only, never hardware acquisition. No HWiNFO mapping/parser, monitoring execution, driver or physical sensor testing is authorized. Existing manual QAM diagnostic workflow and its exact ref restrictions remain unchanged.
+
+Future milestones retain relevant local and standard application checks, exact-commit Windows Desktop CI, packaging, manifests, diagnostics and license inventories; physical Windows acceptance applies when behavior warrants it. Do not automatically require hosted macOS packaging or unrelated standalone probe tests. Historical totals are 199 frontend + 121 Rust application = 320 application tests, plus six optional standalone synthetic CLI tests = 326 when all suites run, with two intentionally ignored exporters. Do not report historical totals as new results.
+
+Step 6D Decision C remains: no suitable CPU acquisition path established. Production CPU/GPU temperature and measured fan RPM remain unavailable with false capabilities. Step 6D.1 library/privilege research (including modern LHM, PawnIO or a helper) is a separate future milestone; no implementation, driver, privilege or dependency change is authorized. v0.5.0-alpha.2 and all battery, lifecycle, controller and safety contracts remain unchanged.
+
+## Historical Step 6D — CPU temperature feasibility reassessment
 
 **Decision C — No suitable acquisition path established.** The [focused research and acceptance record](decisions/step-6d-cpu-temperature-feasibility.md) traces SDT 0.7.4 CPU_T through LHM 0.9.1's matching Core (Tctl/Tdie) sensor to Ring0 PCI access, including selection writes and monitoring-driver initialization. The CPU name match avoids the GPU-specific mismatch, but does not establish safe read-only ordinary-user acquisition. Physical semantics, actual runtime path, freshness and complete consumer provenance/licensing remain qualified. No CPU implementation is authorized.
 

@@ -1,6 +1,18 @@
 # Nepteer · v0.5.0-alpha.2
 
-## Step 6D — CPU temperature feasibility reassessment
+## Current policy — CI Optimization 01
+
+[CI Optimization 01 decision and acceptance record](docs/decisions/ci-optimization-01-streamline-desktop-ci.md) supersedes earlier routine runner requirements prospectively. Desktop CI (`.github/workflows/ci.yml`) now requires one Windows application job, `validate (windows-latest)`, with full tests, NSIS packaging, extracted asInvoker/uiAccess=false manifest verification, normal diagnostic exclusion and license inventories. Existing historical CI records retain their original scope.
+
+macOS remains a supported development environment with local Mock behavior and all applicable local checks. Hosted **Optional macOS Validation** (`macos-validation.yml`, `macos-26-intel`) and **Optional HWiNFO Probe Validation** (`hwinfo-probe-validation.yml`, Windows) run only on explicit `workflow_dispatch`. Neither is automatically required for unrelated milestones. Consider them for macOS/cross-platform changes, probe source/dependency changes, compatibility issues or an explicit maintainer request. Report unexecuted optional suites as not run/outside scope.
+
+After default-branch registration, use Actions → the exact optional workflow name → Run workflow → select the intended code branch/ref. Alternatively use `gh workflow run macos-validation.yml --ref <code-ref>` or `gh workflow run hwinfo-probe-validation.yml --ref <code-ref>`. New optional hosted execution is deferred before registration; prior jobs do not prove relocated workflow execution. Dispatch authorizes build/synthetic validation only, never hardware acquisition. No HWiNFO mapping/parser, monitoring execution, driver or physical sensor testing is authorized. Existing manual QAM diagnostic workflow and its exact ref restrictions remain unchanged.
+
+Future milestones retain relevant local and standard application checks, exact-commit Windows Desktop CI, packaging, manifests, diagnostics and license inventories; physical Windows acceptance applies when behavior warrants it. Do not automatically require hosted macOS packaging or unrelated standalone probe tests. Historical totals are 199 frontend + 121 Rust application = 320 application tests, plus six optional standalone synthetic CLI tests = 326 when all suites run, with two intentionally ignored exporters. Do not report historical totals as new results.
+
+Step 6D Decision C remains: no suitable CPU acquisition path established. Production CPU/GPU temperature and measured fan RPM remain unavailable with false capabilities. Step 6D.1 library/privilege research (including modern LHM, PawnIO or a helper) is a separate future milestone; no implementation, driver, privilege or dependency change is authorized. v0.5.0-alpha.2 and all battery, lifecycle, controller and safety contracts remain unchanged.
+
+## Historical Step 6D — CPU temperature feasibility reassessment
 
 **Decision C — No suitable acquisition path established.** The [focused research and acceptance record](docs/decisions/step-6d-cpu-temperature-feasibility.md) traces SDT 0.7.4 CPU_T through LHM 0.9.1's matching Core (Tctl/Tdie) sensor to Ring0 PCI access, including selection writes and monitoring-driver initialization. The CPU name match avoids the GPU-specific mismatch, but does not establish safe read-only ordinary-user acquisition. Physical semantics, actual runtime path, freshness and complete consumer provenance/licensing remain qualified. No CPU implementation is authorized.
 
@@ -216,7 +228,7 @@ pnpm build --bundles app
 
 ## Windows CI and testing
 
-[Desktop CI](https://github.com/weiliang79/nepteer/actions/workflows/ci.yml) validates macOS and Windows and compiles an actual x86_64 Windows application. After a successful run, download **nepteer-windows-x86_64-&lt;commit&gt;** from the run's Artifacts section. It contains a per-user NSIS installer and standalone `nepteer.exe`. Microsoft Edge WebView2 must already be installed; the installer deliberately skips runtime installation to avoid requesting privilege. No Visual Studio is needed to run the artifact.
+[Desktop CI](https://github.com/weiliang79/nepteer/actions/workflows/ci.yml) validates Windows and compiles an actual x86_64 Windows application. After a successful run, download **nepteer-windows-x86_64-&lt;commit&gt;** from the run's Artifacts section. It contains a per-user NSIS installer and standalone `nepteer.exe`. Microsoft Edge WebView2 must already be installed; the installer deliberately skips runtime installation to avoid requesting privilege. No Visual Studio is needed to run the artifact.
 
 Steps 1–4 passed native CI and user-reported Windows Steam Deck checks, including 14 Step 3 tests. **Step 5B was merged and physically tested; repeatable user-supplied X360 D-pad evidence supports the new route, but Step 5C.2 navigation/focus/lifecycle hardware acceptance remains pending.** See the [handoff](docs/HANDOFF.md) for this branch's validation, CI and artifacts. An unsigned alpha may show SmartScreen or publisher warnings; do not disable OS security. See the [Windows checklist](docs/WINDOWS_TESTING.md).
 
@@ -225,7 +237,7 @@ Steps 1–4 passed native CI and user-reported Windows Steam Deck checks, includ
 ```text
 apps/desktop/src/            React dashboard, settings, UI tests, generated DTOs
 apps/desktop/src-tauri/      Tauri shell, telemetry provider, QAM and HID diagnostics
-.github/workflows/ci.yml     Native macOS and Windows validation/builds
+.github/workflows/ci.yml     Routine Windows validation/builds
 scripts/                    Dependency license inventory
  docs/                      Architecture, safety, development, handoff
 ```
