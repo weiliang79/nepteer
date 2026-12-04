@@ -1,6 +1,20 @@
 # AGENTS.md — Nepteer
 
-## Step 6C.3 — Battery power source and charge-state clarity
+## Step 6D — CPU temperature feasibility reassessment
+
+**Decision C — No suitable acquisition path established.** The [focused research and acceptance record](docs/decisions/step-6d-cpu-temperature-feasibility.md) traces SDT 0.7.4 CPU_T through LHM 0.9.1's matching Core (Tctl/Tdie) sensor to Ring0 PCI access, including selection writes and monitoring-driver initialization. The CPU name match avoids the GPU-specific mismatch, but does not establish safe read-only ordinary-user acquisition. Physical semantics, actual runtime path, freshness and complete consumer provenance/licensing remain qualified. No CPU implementation is authorized.
+
+Verified [PR #24](https://github.com/weiliang79/nepteer/pull/24) merged at `ce2eedf9ffb06936246e9a31fc178b69c33d70cc`; actual main push [Desktop CI 47153780026](https://github.com/weiliang79/nepteer/actions/runs/47153780026) succeeded on that SHA. Reviewed feature/squash trees match exactly, with no intervening main changes. Research branch: `research/cpu-temperature-feasibility` from verified origin/main.
+
+Step 6C battery work is complete. User-reported Steam Deck LCD / Windows 11 acceptance at `cd8e0ba3ac1e5297c1d17120cff8d87633a0a145`: **B01–B14: 14 passed, 0 failed, 0 not observed**, including conditional B06. Valid 93% with Unknown charge state conforms to conservative conversion; raw Windows flags and charging policy remain unverified. This supersedes historical pending summaries without changing historical decisions or evidence.
+
+Step 6D authorizes documentation-only CPU source research, validation, commit and push; no PR creation/merge or later milestone. Use the existing ordinary Desktop CI workflow_dispatch for the research ref; do not change CI filters or diagnostic authorization.
+
+Preserve the entire Step 6C battery contract: two actual power slots/zero waiters, one-shot zero-wait identity, one scheduler/five seconds after completion, one outstanding automatic operation/zero backlog, one unacknowledged result per consumer, visibility/epochs, foreground priority, both lifecycle corrections and native/renderer fences. All source/bindings/dependencies/permissions/manifests/workflows and v0.5.0-alpha.2 remain unchanged. GPU and measured fan remain deferred; screenshots and historical research remain unchanged. Step 5D desktop-only/pass-through, Step 5F press-edge-only and exact-true/manual-only Slow Refresh remain.
+
+Exactly one next action: **Review and merge the documented blocked conclusion through a research PR, keeping production CPU temperature unavailable until genuinely new evidence warrants reconsideration.** Do not open/merge the PR automatically or begin Step 6D.1, 6E, 6F or physical testing.
+
+## Historical Step 6C.3 — Battery power source and charge-state clarity
 
 Step 6C.3 exposes the already acquired Windows ACLineStatus independently of charge state. The [implementation and acceptance record](docs/decisions/step-6c3-battery-power-source-clarity.md) selects authorized Alternative B: one new PowerSource enum and required Snapshot `powerSource` field (`offline`, `online`, `unknown`), synchronized generated bindings and shared Dashboard/QAM text. AC 0 maps Offline, 1 Online, all other bytes Unknown; acquisition failure yields Unknown. Existing percentage, charge-state, status and issue conversion remains unchanged. Online power does not prove active charging; 95% may truthfully show **Plugged in · Charging state unknown**. NoBattery uses literal external-power text and no charging claim.
 
