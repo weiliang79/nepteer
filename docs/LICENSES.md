@@ -61,3 +61,7 @@ The reviewed revision, exact facts, verification limits and Zlib provenance are 
 NEPTUNE_RESEARCH.md; upstream notices are retained in THIRD_PARTY_NOTICES.md.
 No SDL library or feature/configuration implementation is shipped. Steam Deck Tools
 was not consulted or reused. This does not complete the broader distribution audit.
+
+## Step 6D.1A researched backend — no dependency adoption
+
+The [focused clearance record](decisions/step-6d1a-pawnio-monitoring-clearance.md#9-workstream-e--component-rights) newly identifies pinned PawnPP interpreter headers as MPL-2.0, including its conditional secondary-license provisions. The PawnIO GPL device-interface exception remains distinct from embedded LGPL-2.1-or-later module duties. Exact official driver/installer corresponding-source and redistribution closure, and the signed embedded-module modification/replacement compliance model, remain unresolved. A future LHM change would retain MPL covered-file source/notice obligations. Private use, public CI prototype artifacts, independently obtained drivers and bundled components have different obligations; no researched component is adopted or cleared for public distribution. Current inventories remain unchanged.
