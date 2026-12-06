@@ -33,6 +33,12 @@ on:
       ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      build_system_snapshot_diagnostic:
+        description: "W2 standalone build and deterministic tests only (no live acquisition)"
+        type: boolean
+        default: false
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -113,3 +119,38 @@ jobs:
           path: |
             javascript-licenses.json
             rust-licenses.json
+
+  system-snapshot-diagnostic:
+    name: W2 diagnostic — build and fixtures only
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.build_system_snapshot_diagnostic == true &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/native-system-snapshot-diagnostic')
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: tools/system-snapshot-diagnostic
+    env:
+      NEPTEER_DIAGNOSTIC_REVISION: ${{ github.sha }}
+      RUSTFLAGS: "-C target-feature=+crt-static"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/system-snapshot-diagnostic -> target
+      - run: cargo fmt -- --check
+      - run: cargo clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Deterministic adapters, parser, W1, ABI and non-acquiring CLI tests
+        run: cargo test --locked --target x86_64-pc-windows-msvc
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - name: Inspect PE, extracted manifest, imports, notices and digests (no acquisition)
+        shell: pwsh
+        run: ./verify-artifact.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: W2-system-snapshot-diagnostic-windows-x86_64-${{ github.sha }}
+          if-no-files-found: error
+          path: tools/system-snapshot-diagnostic/target/w2-artifact/*
