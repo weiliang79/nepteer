@@ -12,7 +12,15 @@ Future milestones retain relevant local and standard application checks, exact-c
 
 Step 6D historical Decision C remains correct under its original architecture. [Step 6D.1 research](docs/decisions/step-6d1-hardware-monitoring-architecture.md) selects **Decision B — Credible architecture, conditional feasibility** for an optional isolated .NET monitoring helper with an ordinary-user main application. LibreHardwareMonitorLib 0.9.6 / official PawnIO 2.2.0 / embedded modules 0.2.2 are researched candidates, not adopted dependencies. Driver security/provenance, protection compatibility, minimum CPU initialization, failure semantics, intended-client authentication and complete consumer licensing remain gates. No prototype or physical execution is authorized. Production CPU/GPU temperature and measured fan RPM remain unavailable with false capabilities; asInvoker/uiAccess=false, v0.5.0-alpha.2 and all battery/controller/lifecycle contracts remain unchanged.
 
-## Current milestone — Step 6I architecture only
+## Current milestone — W1 system snapshot contracts (P1A)
+
+[W1 implementation and acceptance record](docs/decisions/w1-system-snapshot-contracts.md) covers original Rust contracts and synthetic validation for MEM01–MEM05, CPU03 and SYS01. Step 6I merged in PR #36 at `cb1dc716bd8745be5449f280cbbf19d4e7bde239`; actual main-push Desktop CI `47643921309` succeeded. Branch: `feat/system-snapshot-contracts`.
+
+The isolated `apps/desktop/src-tauri/src/system_snapshot/` module is registered only under `cfg(test)`. No native acquisition, production metric, diagnostic executable, dependency, workflow, battery, IPC, generated binding, frontend or privilege change is authorized. Production memory, CPU topology and system uptime remain unavailable. Existing battery/Mock/controller/lifecycle contracts and all independent backend gates remain unchanged. Run focused tests with `cargo test -p nepteer --lib system_snapshot --locked`, plus current application regressions; dispatch unchanged Desktop CI on the exact final branch commit. Optional hosted suites remain not run/outside scope. Commit/push is authorized; PR creation/merge and W2 are not.
+
+Exactly one recommended next action: **Review and complete the W1 implementation PR, merge it, verify successful actual post-merge main CI, then separately authorize W2 — Ordinary-User Native System Snapshot Diagnostic (P1B).**
+
+## Historical Step 6I — Architecture only
 
 The [unified hardware provider architecture](docs/decisions/step-6i-unified-hardware-provider-architecture.md) selects **Decision C — Unified application-facing contracts with independent provider domains** (Alternative C in that record). Rust owns authoritative domain state, eligibility, source identity, validity and bounded publication. Battery, system snapshots/CPU intervals, GPU accounting/vendor sessions, CPU thermal, cooling, APU and presentation retain independent acquisition, timing, resources and failure boundaries. Monitoring and control have separate authority. No backend is adopted or implemented.
 

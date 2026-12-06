@@ -1,5 +1,7 @@
 pub mod neptune;
 pub mod quick_access;
+#[cfg(test)]
+pub mod system_snapshot;
 pub mod telemetry;
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
