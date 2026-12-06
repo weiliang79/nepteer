@@ -12,7 +12,17 @@ Future milestones retain relevant local and standard application checks, exact-c
 
 Step 6D historical Decision C remains correct under its original architecture. [Step 6D.1 research](decisions/step-6d1-hardware-monitoring-architecture.md) selects **Decision B — Credible architecture, conditional feasibility** for an optional isolated .NET monitoring helper with an ordinary-user main application. LibreHardwareMonitorLib 0.9.6 / official PawnIO 2.2.0 / embedded modules 0.2.2 are researched candidates, not adopted dependencies. Driver security/provenance, protection compatibility, minimum CPU initialization, failure semantics, intended-client authentication and complete consumer licensing remain gates. No prototype or physical execution is authorized. Production CPU/GPU temperature and measured fan RPM remain unavailable with false capabilities; asInvoker/uiAccess=false, v0.5.0-alpha.2 and all battery/controller/lifecycle contracts remain unchanged.
 
-## Current milestone — W1 system snapshot contracts (P1A)
+## Current milestone — W2 native system snapshot diagnostic (P1B)
+
+[W2 implementation and acceptance record](decisions/w2-native-system-snapshot-diagnostic.md) documents the standalone Windows x64 diagnostic for MEM01–MEM05, CPU03 and SYS01. W1 merged in PR #37 at `e36755c95a808ee04684fe9f192640a5c9c94643`; actual main-push Desktop CI `47663639646` succeeded. Branch: `feat/native-system-snapshot-diagnostic`.
+
+The independent `tools/system-snapshot-diagnostic/` target includes W1 directly, with a distinct WindowsDiagnosticV1 source and one diagnostic owner. Production registration remains `cfg(test)`; battery, IPC, bindings, frontend, privileges and application dependencies stay unchanged. Build/test/package only: **no live acquisition or physical acceptance in W2**. All seven capabilities remain unavailable in production pending separately authorized W3 and W4. The README.txt in that directory documents explicit invocation, JSON schema and exit codes.
+
+Desktop CI retains its existing application job and adds only an opt-in manual `build_system_snapshot_diagnostic=true` job on main/the exact W2 branch. It builds and tests fixtures, verifies the actual x64 manifest/imports, and uploads a separate diagnostic artifact without invoking acquisition. Existing optional and QAM workflows remain unchanged/not run. Commit/push and exact-commit CI/artifact verification are authorized; PR creation/merge and W3/W4 are not.
+
+Exactly one recommended next action: **Review and complete the W2 implementation PR, merge it, verify successful actual post-merge main CI, then separately authorize W3 — Steam Deck Physical Acceptance (P2) using the exact reviewed and verified diagnostic artifact.** Resolve any genuine W2 blocker first.
+
+## Historical W1 — System snapshot contracts (P1A)
 
 [W1 implementation and acceptance record](decisions/w1-system-snapshot-contracts.md) covers original Rust contracts and synthetic validation for MEM01–MEM05, CPU03 and SYS01. Step 6I merged in PR #36 at `cb1dc716bd8745be5449f280cbbf19d4e7bde239`; actual main-push Desktop CI `47643921309` succeeded. Branch: `feat/system-snapshot-contracts`.
 

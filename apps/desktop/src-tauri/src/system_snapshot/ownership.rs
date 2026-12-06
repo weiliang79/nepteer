@@ -35,6 +35,14 @@ pub struct Owner {
     closing: bool,
 }
 impl Owner {
+    /// Standalone W2 owner: one diagnostic demand, no application consumers instantiated.
+    /// Uses the first demand slot internally; existing two-consumer transitions are unchanged.
+    pub fn diagnostic(source: Source) -> Self {
+        Self {
+            demand: [true, false],
+            ..Self::new(source)
+        }
+    }
     pub fn new(source: Source) -> Self {
         Self {
             state: State::new(source),

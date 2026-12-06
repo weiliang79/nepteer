@@ -52,6 +52,7 @@ pub enum Domain {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Backend {
     SyntheticV1,
+    WindowsDiagnosticV1,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Source {
