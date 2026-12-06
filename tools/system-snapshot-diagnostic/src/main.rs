@@ -6,16 +6,14 @@ fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let result = match parse_args(&args) {
         Ok(Command::Help) => {
-            println!("nepteer-system-snapshot-diagnostic --help | --version | --snapshot\nWindows x64 only. --snapshot performs one read-only acquisition. W3 authorization required for physical testing. No arguments never acquires. JSON stdout; no automatic file/network output.");
-            return std::process::ExitCode::SUCCESS;
+            return text_exit("nepteer-system-snapshot-diagnostic --help | --version | --snapshot\nWindows x64 only. --snapshot performs one read-only acquisition. W3 authorization required for physical testing. No arguments never acquires. JSON stdout; no automatic file/network output.\n");
         }
         Ok(Command::Version) => {
-            println!(
-                "nepteer-system-snapshot-diagnostic {} {}",
+            return text_exit(&format!(
+                "nepteer-system-snapshot-diagnostic {} {}\n",
                 env!("CARGO_PKG_VERSION"),
                 option_env!("NEPTEER_DIAGNOSTIC_REVISION").unwrap_or("unverified-local-build")
-            );
-            return std::process::ExitCode::SUCCESS;
+            ));
         }
         Err(outcome) => Err((outcome, None)),
         Ok(Command::Snapshot) => run(),
@@ -30,13 +28,9 @@ fn main() -> std::process::ExitCode {
             }
         }
         Err((outcome, error)) => {
-            let value = serde_json::json!({"schema":"nepteer.system-snapshot-diagnostic.v1", "outcome":outcome, "exit_code":outcome.exit_code(), "error":error, "measurements":null});
+            let value = serde_json::json!({"schema":"nepteer.system-snapshot-diagnostic.v1", "outcome":outcome, "exit_code":outcome.exit_code(), "error":error, "measurements":null, "revision":option_env!("NEPTEER_DIAGNOSTIC_REVISION").unwrap_or("unverified-local-build"), "platform":std::env::consts::OS, "architecture":std::env::consts::ARCH});
             let output = format!("{value}\n");
-            if std::io::stdout()
-                .lock()
-                .write_all(output.as_bytes())
-                .is_err()
-            {
+            if write_stdout(output.as_bytes()).is_err() {
                 eprintln!("OutputFailure: exit 74");
                 Outcome::OutputFailure
             } else {
@@ -66,5 +60,18 @@ fn run() -> Result<
     {
         let _ = MonotonicClock::default();
         Err((Outcome::Unsupported, None))
+    }
+}
+
+fn write_stdout(bytes: &[u8]) -> std::io::Result<()> {
+    let mut writer = std::io::stdout().lock();
+    writer.write_all(bytes).and_then(|_| writer.flush())
+}
+fn text_exit(text: &str) -> std::process::ExitCode {
+    if write_stdout(text.as_bytes()).is_ok() {
+        0.into()
+    } else {
+        eprintln!("OutputFailure: exit 74");
+        74.into()
     }
 }

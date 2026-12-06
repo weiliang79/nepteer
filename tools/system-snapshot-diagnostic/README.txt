@@ -8,7 +8,11 @@ No administrator elevation, drivers, services, monitor software or network neede
 
 Build from repository root:
   cargo test --manifest-path tools/system-snapshot-diagnostic/Cargo.toml --locked
+Windows PowerShell standalone release build (scoped to this process):
+  $env:RUSTFLAGS = '-C target-feature=+crt-static'
   cargo build --manifest-path tools/system-snapshot-diagnostic/Cargo.toml --locked --release --target x86_64-pc-windows-msvc
+The diagnostic job uses the same static CRT flag; no VC runtime DLL/installer is
+bundled or required by the verified artifact. Production flags are unchanged.
 CI: Desktop CI manual dispatch, build_system_snapshot_diagnostic=true, intended
 branch/ref. Existing application job is unchanged. Diagnostic job runs only on
 main or feat/native-system-snapshot-diagnostic. It never invokes --snapshot.

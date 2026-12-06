@@ -69,6 +69,8 @@ Native bytes and W1 synthetic lengths remain separate: normalized record lengths
 
 ## State, timing, lifecycle and errors
 
+Minimal supporting operations are [GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror) for the three documented BOOL failure paths, and Rust standard-library monotonic timing/allocation/output. On Windows, Instant uses [QueryPerformanceCounter](https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancecounter) with [QueryPerformanceFrequency](https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancefrequency); these time the diagnostic and do not add a telemetry capability. Ordinary standard-library allocator/console/loader imports are reviewed separately from the four acquisition APIs. No monitoring API is invoked by help/version/invalid paths.
+
 One Rust Instant origin supplies checked elapsed millisecond Tick values per invocation. Origin is diagnostic start, request.started is admission; family started/observed/completed, publication and diagnostic completion establish context. Observed is recorded **at adapter return, after native result normalization/topology parsing**, not at a fabricated native physical timestamp. This explicitly includes adapter overhead. Each family has its own retrieval context, even when millisecond quantization produces equal ticks. Clock reversal/conversion overflow is an internal failure. No wall clock or SYS01 uptime drives state freshness; no age cutoff/cadence is selected. Sequential families are not atomic. Projection does not renew observation age.
 
 Source backend is WindowsDiagnosticV1, identity/generation both process-local 1 for the single owner, sequence from Owner. No persistent identity is collected. W1 fences duplicate/superseded requests and generations and detects uptime discontinuity across observations; the CLI deliberately supports one request per process only. There is no queue, retry of whole snapshots, background work or bounded-repeat mode.
@@ -107,56 +109,62 @@ The diagnostic job runs fmt, Clippy, deterministic tests (including safe CLI sta
 - `README.txt`, `THIRD-PARTY-NOTICES.txt`, `LICENSE-STATUS.md`
 - extracted `diagnostic.manifest`, `imports.txt`, `dependency-inventory.json`, `artifact-identity.json`
 
-Verifier checks x64 PE machine 0x8664, actual extracted asInvoker/uiAccess=false manifest, all four required API imports, OS/runtime DLL allowlist and SHA256/size. Review full imports separately; static imports cannot prove every runtime behavior. Build commit/run come from github.sha/run ID; --version reports embedded revision. Local builds without that env are explicitly unverified. Artifact metadata/ZIP digest/entries and normal Windows executable/NSIS/artifact scope are independently reviewed at delivery. No normal release, install, PR creation or merge occurs in W2.
+Verifier checks x64 PE machine 0x8664, actual extracted asInvoker/uiAccess=false manifest, all four required API imports, OS/runtime DLL allowlist and SHA256/size. Review full imports separately; static imports cannot prove every runtime behavior. Build commit/run come from github.sha/run ID; --version reports embedded revision. Local builds without that env are explicitly unverified. The diagnostic job alone sets `RUSTFLAGS=-C target-feature=+crt-static`; normal application flags remain unchanged. Artifact metadata/ZIP digest/entries and normal Windows executable/NSIS/artifact scope are independently reviewed at delivery. No normal release, install, PR creation or merge occurs in W2.
 
 ## W2 acceptance matrix
 
 Every row's evidence is bounded to the stated level. `nXX` refers to [W2 deterministic tests](../../tools/system-snapshot-diagnostic/src/tests.rs); `abi`/adapter tests are in windows.rs; W01–W29 remain in W1 tests.rs. Final execution/build/artifact dispositions accompany immutable delivery evidence; unexecuted physical work is never passed.
 
-| ID  | Requirement / implementation              | Test or verification / disposition                             | Limitation / remaining gate                  |
-| --- | ----------------------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
-| D01 | Exact capabilities; lib projection/Api    | n16, n22; implemented/synthetic                                | W4 production admission                      |
-| D02 | Official API contracts                    | E06–E10; established interface evidence                        | W3 runtime availability                      |
-| D03 | Binding version/features/rights           | E11, separate lock/metadata/notices; reviewed                  | No overall legal clearance                   |
-| D04 | x64 layout and width                      | windows::tests::abi; Windows execution required                | Not physical buffers                         |
-| D05 | Memory initialization/status/error        | windows adapter tests + error-capture test                     | Windows synthetic only                       |
-| D06 | MEM01/02 same-call extraction             | memory; windows fixtures, n24                                  | W3 physical plausibility                     |
-| D07 | MEM03/04 W1 derivation                    | State::apply; W02–W05, n18/n24                                 | No independent derivation                    |
-| D08 | MEM05 pages/size/overflow                 | commit; Windows fixtures/W06–W07/n24                           | W3 commit observations                       |
-| D09 | Bounded negotiation/status                | topology::acquire; n09–n15                                     | No hard syscall timeout                      |
-| D10 | Byte framing/alignment/arrays             | parse; n01/n03–n08                                             | Independent fixture + binding evidence only  |
-| D11 | Group masks/core/package                  | parse/W1 validate; n02/n06/n07/W08–W11/W29                     | W3 target coverage                           |
-| D12 | Uptime zero/semantics                     | Native::uptime/W1; n16/n24/W12                                 | W3 Fast Startup/resume context               |
-| D13 | Distinct source                           | Backend/Owner; n16/n23                                         | IDs process/report-local                     |
-| D14 | Independent timing/age                    | snapshot/project; n19/n20/W13/W18/W28                          | Physical source age unknown                  |
-| D15 | Partial/complete failure/zero             | n17/n18/W14–W15                                                | Fixtures, not injected target errors         |
-| D16 | Native vs semantic errors                 | FamilyReport + views; n10/n17/n18                              | No arbitrary OS strings                      |
-| D17 | Generation/request/late fencing           | Owner/State; n23/W17/W19/W25–W26                               | CLI one request only                         |
-| D18 | Single owner/zero queue                   | snapshot/Owner; n23/W21–W24                                    | No production consumers                      |
-| D19 | Resource destruction before finish        | Buffer lexical ownership; n09/n10/n12/n14/n19                  | W3 actual process cleanup                    |
-| D20 | Schema/views/units/exact integers         | n16/n18/n21; implemented/synthetic                             | No production IPC contract                   |
-| D21 | Overall outcome/exit consistency          | n16–n18/n22 + CLI process tests                                | I/O partial output uses exit 74              |
-| D22 | Privacy/output failure                    | n21 + output projection review                                 | No raw/native/system identities              |
-| D23 | Help/version/invalid no acquisition       | main parse gate + three CLI process tests                      | No --snapshot CI invocation                  |
-| D24 | Windows standalone build                  | diagnostic job locked release compilation                      | Build success ≠ measurements                 |
-| D25 | Exact provenance/integrity                | artifact identity + Actions SHA/ZIP/SHA256                     | Final delivery identifies immutable artifact |
-| D26 | PE architecture/manifest/imports          | verify-artifact.ps1 + extracted bytes                          | Static artifact evidence only                |
-| D27 | Notices/license inventory                 | staged notices/status/inventory review                         | No unrelated candidate clearance             |
-| D28 | Normal packaging exclusion                | unchanged validate job/artifact paths + independent ZIP review | No byte-identity claim across revisions      |
-| D29 | macOS compatibility                       | local app + independent diagnostic tests                       | No native Windows execution locally          |
-| D30 | All W1/app regressions                    | focused W1, full Rust/frontend suites                          | Counts are actual new executions             |
-| D31 | Production behavior/IPC/battery           | protected baseline blob audit/bindings checks                  | W4 remains unauthorized                      |
-| D32 | Historical evidence preserved             | baseline historical decision/screenshot comparison             | No physical evidence rewritten               |
-| D33 | Physical Deck acquisition/correctness     | Not executed; deferred W3                                      | Explicit separate authorization              |
-| D34 | Actual ordinary-user execution            | Interface eligibility only; deferred W3                        | No UAC/security changes                      |
-| D35 | Physical latency/resources/responsiveness | Not measured; deferred W3                                      | No benchmark claims                          |
-| D36 | Advanced telemetry/control                | Excluded by Api/projection/protected audit                     | Independent inherited gates                  |
+| ID  | Requirement / implementation              | Test or verification / disposition                               | Limitation / remaining gate                  |
+| --- | ----------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------- |
+| D01 | Exact capabilities; lib projection/Api    | n16, n22; implemented/synthetic                                  | W4 production admission                      |
+| D02 | Official API contracts                    | E06–E10; established interface evidence                          | W3 runtime availability                      |
+| D03 | Binding version/features/rights           | E11, separate lock/metadata/notices; reviewed                    | No overall legal clearance                   |
+| D04 | x64 layout and width                      | windows::tests::abi; verified by Windows test in run 47667171174 | Not physical buffers                         |
+| D05 | Memory initialization/status/error        | windows adapter tests + error-capture test                       | Windows synthetic only                       |
+| D06 | MEM01/02 same-call extraction             | memory; windows fixtures, n24                                    | W3 physical plausibility                     |
+| D07 | MEM03/04 W1 derivation                    | State::apply; W02–W05, n18/n24                                   | No independent derivation                    |
+| D08 | MEM05 pages/size/overflow                 | commit; Windows fixtures/W06–W07/n24                             | W3 commit observations                       |
+| D09 | Bounded negotiation/status                | topology::acquire; n09–n15                                       | No hard syscall timeout                      |
+| D10 | Byte framing/alignment/arrays             | parse; n01/n03–n08                                               | Independent fixture + binding evidence only  |
+| D11 | Group masks/core/package                  | parse/W1 validate; n02/n06/n07/W08–W11/W29                       | W3 target coverage                           |
+| D12 | Uptime zero/semantics                     | Native::uptime/W1; n16/n24/W12                                   | W3 Fast Startup/resume context               |
+| D13 | Distinct source                           | Backend/Owner; n16/n23                                           | IDs process/report-local                     |
+| D14 | Independent timing/age                    | snapshot/project; n19/n20/W13/W18/W28                            | Physical source age unknown                  |
+| D15 | Partial/complete failure/zero             | n17/n18/W14–W15                                                  | Fixtures, not injected target errors         |
+| D16 | Native vs semantic errors                 | FamilyReport + views; n10/n17/n18                                | No arbitrary OS strings                      |
+| D17 | Generation/request/late fencing           | Owner/State; n23/W17/W19/W25–W26                                 | CLI one request only                         |
+| D18 | Single owner/zero queue                   | snapshot/Owner; n23/W21–W24                                      | No production consumers                      |
+| D19 | Resource destruction before finish        | Buffer lexical ownership; n09/n10/n12/n14/n19                    | W3 actual process cleanup                    |
+| D20 | Schema/views/units/exact integers         | n16/n18/n21; implemented/synthetic                               | No production IPC contract                   |
+| D21 | Overall outcome/exit consistency          | n16–n18/n22 + CLI process tests                                  | I/O partial output uses exit 74              |
+| D22 | Privacy/output failure                    | n21 + output projection review                                   | No raw/native/system identities              |
+| D23 | Help/version/invalid no acquisition       | main parse gate + three CLI process tests                        | No --snapshot CI invocation                  |
+| D24 | Windows standalone build                  | diagnostic job locked release compilation                        | Build success ≠ measurements                 |
+| D25 | Exact provenance/integrity                | artifact identity + Actions SHA/ZIP/SHA256                       | Final delivery identifies immutable artifact |
+| D26 | PE architecture/manifest/imports          | verify-artifact.ps1 + extracted bytes                            | Static artifact evidence only                |
+| D27 | Notices/license inventory                 | staged notices/status/inventory review                           | No unrelated candidate clearance             |
+| D28 | Normal packaging exclusion                | unchanged validate job/artifact paths + independent ZIP review   | No byte-identity claim across revisions      |
+| D29 | macOS compatibility                       | local app + independent diagnostic tests                         | No native Windows execution locally          |
+| D30 | All W1/app regressions                    | focused W1, full Rust/frontend suites                            | Counts are actual new executions             |
+| D31 | Production behavior/IPC/battery           | protected baseline blob audit/bindings checks                    | W4 remains unauthorized                      |
+| D32 | Historical evidence preserved             | baseline historical decision/screenshot comparison               | No physical evidence rewritten               |
+| D33 | Physical Deck acquisition/correctness     | Not executed; deferred W3                                        | Explicit separate authorization              |
+| D34 | Actual ordinary-user execution            | Interface eligibility only; deferred W3                          | No UAC/security changes                      |
+| D35 | Physical latency/resources/responsiveness | Not measured; deferred W3                                        | No benchmark claims                          |
+| D36 | Advanced telemetry/control                | Excluded by Api/projection/protected audit                       | Independent inherited gates                  |
 
 ### Validation record
 
 Local focused diagnostic execution: 53 library tests (24 new portable W2 + 29 reused W1) and three non-acquiring CLI process tests passed. Windows adds four W2 ABI/adapter/error tests: expected 57 library + three process tests, **31 distinct new W2 tests**, with W1 counted once. App focused W1 and full application regressions are separate executions, not additional unique tests. Final delivery records actual results, local check outcomes, corrected checks and native CI/artifact verification.
 
 Initial CLI fixture compilation had a missing function-keyword typo, corrected before passing. Tightening monotonic cross-family ordering initially produced a final unused-assignment Clippy error, corrected by checking publication against the final family completion. No executable test failure was concealed. A metadata-report helper used json.load on a string once; corrected to json.loads and confirmed zero new external name/version pairs. Git branch creation required normal sandbox permission for index writes; network authentication was verified outside the sandbox after restricted DNS failure. None broadened scope or ran acquisition.
+
+Actual local standard results: **199 frontend tests across nine files and 150 Rust application tests passed**, two explicit binding exporters intentionally ignored. Focused W1 passed 29 tests. All 13 requested root/explicit-AGENTS checks passed. Both QAM configurations passed and false/normal output was restored. Baseline audit preserved **148 existing tracked files**, including **25 historical decision records**, all screenshot bytes and all production sources/bindings/dependencies/manifests. All **457 local Markdown references/anchors** resolved before adding supporting API links. The existing validate job is byte-identical. Final audit is repeated after documentation completion.
+
+Self-review additionally made help/version/terminal output write and flush errors return 74 consistently, and added revision/platform/architecture to terminal JSON. This does not add acquisition paths.
+
+Initial Windows diagnostic build at `a0cf6407fd27146dc4c5f5352cf471211712f292`, [run 47667171174](https://github.com/weiliang79/nepteer/actions/runs/47667171174), passed **57 library + three process tests**, including all four Windows ABI/adapter tests. Its preliminary artifact passed PE/manifest/import checks but exposed VCRUNTIME140.dll. Self-review selected diagnostic-only static CRT linkage and tightened the import allowlist to reject external VC runtime DLLs, avoiding a runtime installer/new component. That intermediate executable is **superseded and must not be used for W3**. Final validation rebuilds the corrected source and rechecks imports; no live acquisition occurred. The [Rust's documented CRT linkage option](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes) selects the MSVC toolchain's normal compiled runtime support. [Microsoft redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170) remain distinct from Rust-package notices; no blanket legal clearance is asserted. It is used, with no redistributed runtime DLL or accepted new agreement; project-wide licensing remains qualified.
 
 Required delivery checks: root format/explicit AGENTS/typecheck/lint/frontend tests/bindings/Rust check/test/Clippy/web/license inventories/diff; both QAM output configurations then restored normal; local links/anchors; complete protected blob/diff review; unchanged application job and normal packaging; diagnostic Windows ABI/test/build/static inspection/artifact. Optional hosted macOS/probe suites and manual QAM artifact run remain not run/outside scope. Any missing final evidence is a W2 blocker, not an implicit pass.
 

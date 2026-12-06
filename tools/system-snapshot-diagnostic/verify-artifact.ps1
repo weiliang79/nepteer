@@ -27,7 +27,7 @@ foreach ($api in @('GlobalMemoryStatusEx','GetPerformanceInfo','GetLogicalProces
 }
 $dlls = @($imports | ForEach-Object { if ($_ -match '^\s+([A-Za-z0-9_.-]+\.dll)\s*$') { $Matches[1] } } | Sort-Object -Unique)
 foreach ($dll in $dlls) {
-  if ($dll -notmatch '^(kernel32|psapi|ntdll|advapi32|bcrypt|userenv|ws2_32|dbghelp|ucrtbase|vcruntime140(?:_1)?|msvcp140|api-ms-win-[\w.-]+)\.dll$') { throw "Unreviewed DLL import: $dll" }
+  if ($dll -notmatch '^(kernel32|psapi|ntdll|advapi32|bcrypt|userenv|ws2_32|dbghelp|ucrtbase|api-ms-win-[\w.-]+)\.dll$') { throw "Unreviewed DLL import: $dll" }
 }
 Copy-Item $exe "$stage/"
 Copy-Item 'README.txt','THIRD-PARTY-NOTICES.txt' "$stage/"
