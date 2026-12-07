@@ -73,7 +73,10 @@ fn main() {
         "partial" => {
             r = String::from_utf8(r)
                 .unwrap()
-                .replace("\"outcome\": \"Success\"", "\"outcome\": \"PartialSuccess\"")
+                .replace(
+                    "\"outcome\": \"Success\"",
+                    "\"outcome\": \"PartialSuccess\"",
+                )
                 .into_bytes()
         }
         "both" => {

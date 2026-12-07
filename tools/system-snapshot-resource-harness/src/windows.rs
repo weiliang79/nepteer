@@ -299,14 +299,14 @@ struct Pipe {
     write: OwnedHandle,
 }
 fn pipe() -> Result<Pipe, Value> {
-    let mut sa = SECURITY_ATTRIBUTES {
+    let sa = SECURITY_ATTRIBUTES {
         nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
         lpSecurityDescriptor: null_mut(),
         bInheritHandle: 1,
     };
     let (mut r, mut w) = (null_mut(), null_mut());
     // SAFETY: writable handle outputs and valid inheritable SA. Read end then made private.
-    if unsafe { CreatePipe(&mut r, &mut w, &mut sa, 0) } == 0 {
+    if unsafe { CreatePipe(&mut r, &mut w, &sa, 0) } == 0 {
         return Err(err("CreatePipe"));
     }
     let p = Pipe {
@@ -508,7 +508,7 @@ fn observe(verified: &Verified, args: &str, wait_limit: Duration) -> Result<Obse
     let created = ns(creation_elapsed);
     // Retain only query, synchronize and terminate rights for our own child.
     let mut reduced = null_mut();
-    if unsafe {
+    let setup_failure = if unsafe {
         DuplicateHandle(
             GetCurrentProcess(),
             raw(&child.process),
@@ -520,18 +520,21 @@ fn observe(verified: &Verified, args: &str, wait_limit: Duration) -> Result<Obse
         )
     } == 0
     {
-        let failure = err("DuplicateHandle_minimum_child_rights");
-        let cleanup = child.terminate();
-        return Err(json!({"failure":failure,"cleanup":cleanup}));
-    }
-    child.process = own(reduced);
+        Some(err("DuplicateHandle_minimum_child_rights"))
+    } else {
+        child.process = own(reduced);
+        None
+    };
     drop(stdout.write);
     drop(stderr.write);
     drop(stdin);
     drop(attr);
-    let mut exceptional = None;
+    let mut exceptional = setup_failure;
     let mut latency = unavailable("not_attempted", "termination_observation", None);
     loop {
+        if exceptional.is_some() {
+            break;
+        }
         if fault("after_launch") {
             exceptional = Some(json!({"state":"injected_after_launch"}));
             break;

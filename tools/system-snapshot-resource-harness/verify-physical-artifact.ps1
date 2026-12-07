@@ -31,7 +31,9 @@ foreach ($dll in $dlls) {
   if ($dll -notmatch '^(kernel32|psapi|ntdll|advapi32|bcrypt|userenv|ws2_32|dbghelp|ucrtbase|api-ms-win-[\w.-]+)\.dll$') { throw "Unreviewed DLL import: $dll" }
 }
 Copy-Item $exe "$stage/"
-Copy-Item 'README.txt','THIRD-PARTY-NOTICES.txt' "$stage/"
+Copy-Item 'README.txt' "$stage/"
+$notice = "W3.1A.2 standalone resource harness distribution notices`nThe exact original dependency license texts follow, retained from the historical investigation. serde_json and windows-sys now also support the standalone executable. Windows OS DLLs are not redistributed. Static CRT follows the Rust/MSVC toolchain distribution model; no project-wide backend rights clearance is implied. LICENSE-STATUS.md is the repository ledger; relative links there refer to the source repository.`n`n"
+[IO.File]::WriteAllText((Join-Path (Resolve-Path $stage).Path 'THIRD-PARTY-NOTICES.txt'), $notice + [IO.File]::ReadAllText((Resolve-Path 'THIRD-PARTY-NOTICES.txt').Path), [Text.UTF8Encoding]::new($false))
 Copy-Item '../../docs/LICENSES.md' "$stage/LICENSE-STATUS.md"
 $inventory = cargo metadata --format-version 1 --locked --offline | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Dependency inventory failed' }
