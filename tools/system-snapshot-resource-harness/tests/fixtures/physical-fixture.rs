@@ -80,9 +80,16 @@ fn main() {
                 .into_bytes()
         }
         "both" => {
-            for _ in 0..4 {
-                std::io::stderr().write_all(&[b'e'; 8192]).unwrap();
-            }
+            // Finite fixture-only concurrent writers exercise both pipe backpressures.
+            // The observer itself has no reader worker or extra thread.
+            let writer = std::thread::spawn(|| {
+                for _ in 0..4 {
+                    std::io::stderr().write_all(&[b'e'; 8192]).unwrap();
+                }
+            });
+            std::io::stdout().write_all(&r).unwrap();
+            writer.join().unwrap();
+            return;
         }
         "buffer" => r.extend_from_slice(&[b' '; 32768]),
         "exact_cap" => r.resize(8 * 1024 * 1024, b' '),
