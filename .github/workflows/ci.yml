@@ -245,6 +245,8 @@ jobs:
       - run: cargo fetch --locked
       - run: cargo fmt -- --check
       - run: cargo clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Check standalone fixture formatting
+        run: rustfmt --edition 2021 --check tests/fixtures/physical-fixture.rs
       - name: Compile controlled synthetic target (never distributed)
         shell: pwsh
         run: |

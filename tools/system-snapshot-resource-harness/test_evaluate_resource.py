@@ -56,6 +56,10 @@ class Policy(unittest.TestCase):
                 r = report(); r["observation"]["capture"][stream][field] = value; self.assertFalse(evaluate(r)["eligible_standalone_screen"])
         self.assertFalse(evaluate({})["eligible_standalone_screen"])
         self.assertFalse(evaluate(None)["eligible_standalone_screen"])
+        for key in ["identity", "observation", "output_preservation"]:
+            for invalid in ["invalid", [1], 1.5]:
+                r=report();r[key]=invalid;self.assertFalse(evaluate(r)["eligible_standalone_screen"])
+        r=report();r["observation"]["external_exit"]["value"]=False;self.assertFalse(evaluate(r)["eligible_standalone_screen"])
 
     def test_five_sample_set_and_outlier(self):
         samples = [report() for _ in range(5)]; self.assertTrue(evaluate_set(samples)["five_sample_screen_eligible"])

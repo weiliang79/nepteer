@@ -137,7 +137,7 @@ fn native_identity_capture_ownership_and_measurement() {
             );
         }
         let shaped = json!({"identity":{"state":"verified"},"observation":o.report});
-        if ["valid", "both", "buffer", "memory"].contains(&mode) {
+        if ["valid", "both", "buffer", "memory", "exact_cap"].contains(&mode) {
             assert!(complete(&shaped));
         } else {
             assert!(!complete(&shaped));

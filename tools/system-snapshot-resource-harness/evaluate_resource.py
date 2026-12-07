@@ -23,6 +23,10 @@ def counter(m, unit, positive=False):
     return n
 
 
+def obj(v):
+    return v if isinstance(v, dict) else {}
+
+
 def evaluate(r):
     failures, incomplete, supplementary, targets, raw = [], [], [], {}, {}
     if not isinstance(r, dict):
@@ -31,36 +35,36 @@ def evaluate(r):
         incomplete.append("incorrect schema or policy version")
     if r.get("target") != "x86_64-pc-windows-msvc" or r.get("mode") != "fixed_w2_one_shot" or r.get("method") != "win32_retained_process_handle.v1" or r.get("contract_version") != "1":
         incomplete.append("incorrect measurement contract")
-    identity = r.get("identity") or {}
+    identity = obj(r.get("identity"))
     if identity.get("state") != "verified" or identity.get("expected_sha256") != W2_HASH or identity.get("actual_sha256") != W2_HASH or identity.get("expected_size_bytes") != "439296" or identity.get("actual_size_bytes") != "439296" or identity.get("pe_machine") != "0x8664":
         incomplete.append("fixed target identity unestablished")
-    o = r.get("observation") or {}
+    o = obj(r.get("observation"))
     checks = [
-        ((o.get("launch") or {}).get("state") == "created", "target launch"),
-        ((o.get("launch") or {}).get("fixed_argument") == "--snapshot", "fixed argument"),
-        ((o.get("termination") or {}).get("state") == "normal_observed", "normal termination"),
-        (o.get("external_exit") == {"state": "valid", "value": 0}, "successful external exit"),
-        ((o.get("diagnostic") or {}).get("state") == "valid_complete_success" and (o.get("diagnostic") or {}).get("reported_exit_code") == 0 and (o.get("diagnostic") or {}).get("acquisition_outcome") == "Success" and (o.get("diagnostic") or {}).get("capability_count") == 7 and (o.get("diagnostic") or {}).get("family_count") == 4, "complete W2 report"),
-        ((o.get("cleanup") or {}).get("state") == "normal_termination_confirmed" and (o.get("cleanup") or {}).get("remaining_owned_children") == "0", "confirmed normal owned-child cleanup"),
-        ((r.get("output_preservation") or {}).get("state") == "original_bytes_written", "original output preservation"),
-        (r.get("harness_exit_code") == 0, "successful harness evidence completion"),
+        (obj(o.get("launch")).get("state") == "created", "target launch"),
+        (obj(o.get("launch")).get("fixed_argument") == "--snapshot", "fixed argument"),
+        (obj(o.get("termination")).get("state") == "normal_observed", "normal termination"),
+        (o.get("external_exit") == {"state": "valid", "value": 0} and type(obj(o.get("external_exit")).get("value")) is int, "successful external exit"),
+        (obj(o.get("diagnostic")).get("state") == "valid_complete_success" and obj(o.get("diagnostic")).get("reported_exit_code") == 0 and obj(o.get("diagnostic")).get("acquisition_outcome") == "Success" and obj(o.get("diagnostic")).get("capability_count") == 7 and obj(o.get("diagnostic")).get("family_count") == 4, "complete W2 report"),
+        (obj(o.get("cleanup")).get("state") == "normal_termination_confirmed" and obj(o.get("cleanup")).get("remaining_owned_children") == "0", "confirmed normal owned-child cleanup"),
+        (obj(r.get("output_preservation")).get("state") == "original_bytes_written", "original output preservation"),
+        (r.get("harness_exit_code") == 0 and type(r.get("harness_exit_code")) is int, "successful harness evidence completion"),
     ]
-    capture = o.get("capture") or {}
+    capture = obj(o.get("capture"))
     for stream, cap in [("stdout", 8388608), ("stderr", 65536)]:
-        m = capture.get(stream) or {}
+        m = obj(capture.get(stream))
         checks.append((m.get("state") == "complete" and m.get("eof") is True and m.get("truncated") is False and m.get("error") is None, stream + " complete capture"))
         try:
-            if m.get("cap_bytes") != str(cap) or not isinstance(m.get("captured_bytes"), str) or not 0 <= int(m["captured_bytes"]) <= cap:
+            if m.get("cap_bytes") != str(cap) or not isinstance(m.get("captured_bytes"), str) or not m["captured_bytes"].isascii() or not m["captured_bytes"].isdecimal() or not 0 <= int(m["captured_bytes"]) <= cap:
                 raise ValueError()
         except (ValueError, KeyError, TypeError):
             incomplete.append(stream + " capture bounds")
     for ok, label in checks:
         if not ok:
             incomplete.append(label)
-    c = o.get("counters") or {}
+    c = obj(o.get("counters"))
     if c.get("retrieval_phase") != "after_observed_termination_retained_creation_handle":
         incomplete.append("counter retrieval phase")
-    cpu = c.get("cpu") or {}
+    cpu = obj(c.get("cpu"))
     try:
         user, kernel, total = (counter(cpu.get(n), "100ns") for n in ("user", "kernel", "total"))
         if user + kernel > U64 or user + kernel != total:
@@ -75,7 +79,7 @@ def evaluate(r):
         raw["cycles"] = str(counter(c.get("cycles"), "cycles", positive=True))
     except ValueError as e:
         incomplete.append("native cycles: " + str(e))
-    mem = c.get("memory") or {}
+    mem = obj(c.get("memory"))
     for name, m, unit, target, ceiling, positive in [
         ("latency", o.get("invocation_latency"), "ns", 50000000, 100000000, False),
         ("peak_working_set", mem.get("peak_working_set"), "bytes", 8388608, 16777216, True),

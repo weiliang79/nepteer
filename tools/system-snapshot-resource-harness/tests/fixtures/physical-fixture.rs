@@ -85,7 +85,7 @@ fn main() {
             }
         }
         "buffer" => r.extend_from_slice(&[b' '; 32768]),
-        "exact_cap" => r.resize(8 * 1024 * 1024, b'x'),
+        "exact_cap" => r.resize(8 * 1024 * 1024, b' '),
         "over_cap" => r.resize(8 * 1024 * 1024 + 1, b'x'),
         "stderr_over_cap" => {
             std::io::stderr().write_all(&vec![b'e'; 65537]).ok();

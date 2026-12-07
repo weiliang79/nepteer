@@ -139,8 +139,13 @@ actual number of samples, failures/outliers/deviations and any interrupted plan.
 
 Optionally, on a machine already having Python 3, run the packaged read-only evaluator
 with the five explicit resource.json paths and save its JSON separately; no install
-is needed for the harness and no extra measurement occurs. W3.1C must still inspect
-all original files and cannot rely on the utility alone.
+is needed for the harness and no extra measurement occurs:
+
+```powershell
+python 'C:\Private\Harness\evaluate_resource.py' "$Evidence\sample-01\resource.json" "$Evidence\sample-02\resource.json" "$Evidence\sample-03\resource.json" "$Evidence\sample-04\resource.json" "$Evidence\sample-05\resource.json" | Set-Content "$Evidence\derived-policy-screen.json" -Encoding UTF8
+```
+
+W3.1C must still inspect all original files and cannot rely on the utility alone.
 
 Package only this private session directory, preserving original bytes. Review for
 privacy before sharing privately for W3.1C; never automatically commit raw evidence:

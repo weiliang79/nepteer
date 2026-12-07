@@ -2,7 +2,7 @@
 
 ## 1. Scope and decision
 
-The owner approved **Version 0.3** before any physical W2 resource measurements.
+The owner approved **Version 0.3** before W3.1B physical W2 resource screening.
 This work implements its fixed-target standalone observer and prepares separately
 authorized W3.1B. It does not reopen numerical policy, execute W2, perform physical
 calibration/testing, close P08 or admit W4. Production and W1/W2 remain unchanged.
@@ -129,7 +129,7 @@ Hypothetically once per second that is 5% of one logical processor, or 0.625% ac
 eight. This arithmetic is not measured utilization, true duration, battery impact or
 an approved production interval. The wider CPU screen tolerates observed coarse
 accounting without establishing an accounting-error bound. Latency/memory retain the
-small-process engineering envelope. Values were selected before physical measurements;
+small-process engineering envelope. Values were selected before W3.1B physical screening;
 no retrospective tuning to pass is permitted.
 
 ## 6. CPU and supplementary disposition
@@ -221,6 +221,11 @@ Documented API semantics are separate from hosted retained-handle experiments.
 | [Attribute initialization](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-initializeprocthreadattributelist), [handle list](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) | Expected size-negotiation failure, aligned bounded storage, initialize once/delete once, one HANDLE_LIST of three real inheritable handles; bInheritHandles true.                                                 |
 | [PeekNamedPipe](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-peeknamedpipe)                                                                                                                                                                               | Anonymous-pipe availability checked before sole-reader bounded ReadFile. Immediate errors/EOF distinguished; synchronous API limitations remain.                                                                  |
 | [TerminateProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess)                                                                                                                                                               | Asynchronous request only; wait on owned process handle separately confirms termination. Request failure and failed confirmation cannot mean cleaned up.                                                          |
+
+Local path checks also follow [GetDriveTypeW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getdrivetypew),
+[handle-resolved final paths](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew)
+and [reparse-point semantics](https://learn.microsoft.com/en-us/windows/win32/fileio/reparse-points).
+They establish scoped rejection/pinning, not filesystem attestation.
 
 Exact binding sources: [Threading](https://docs.rs/crate/windows-sys/0.61.2/source/src/Windows/Win32/System/Threading/mod.rs),
 [WindowsProgramming](https://docs.rs/crate/windows-sys/0.61.2/source/src/Windows/Win32/System/WindowsProgramming/mod.rs),
@@ -365,8 +370,34 @@ Exploratory failures are retained as failures:
 - [47770437762](https://github.com/weiliang79/nepteer/actions/runs/47770437762), source 0424b34: Windows Clippy rejected unnecessary mutable SECURITY_ATTRIBUTES reference. Corrected to the official const pointer; no tests ran in the harness job.
 - [47770960901](https://github.com/weiliang79/nepteer/actions/runs/47770960901), source 62ed2d6: exact-cap fixture captured 6331626 of 8388608 bytes before 10-second timeout. Waiting after every successful read throttled drainage. Corrected to wait only on quiet pipes; caps/deadlines unchanged. This was a real output-throughput defect, not a budget failure. Subsequent fixture observations/raw output are saved before assertions for failure evidence.
 
-Final native results and artifact verification must be independently observed on the
-final commit and are recorded with delivery, never inferred from compilation alone.
+Native checkpoint [47774449023](https://github.com/weiliang79/nepteer/actions/runs/47774449023)
+at 86ebf725296f297e1ea3fb3ad07defcbecfb70f2 passed five library tests, one CLI test,
+three historical native parent tests (one ignored child entry), and 13 Python methods.
+All 23 observer children and 20 historical children completed controlled validation.
+The downloaded controlled archive 16039851747 is 40748 bytes, SHA-256
+9560d364773bf4fd842e770d8b5165945d04683877a1115492ace331219994ee, CRC successful,
+23 reports plus 38 original mode stdout/stderr binary files and historical JSON.
+This is checkpoint evidence, not a substituted final artifact.
+
+Two valid minimal shaped fixtures returned zero user/kernel/total accounting with
+11029627 and 7659498 positive cycles. The memory child retained 20131840 bytes peak WS
+after releasing 16 MiB. Historical synchronized regression recorded touched 21262336,
+released 4485120, post-exit current 32768 and lifetime peak 21262336 bytes; full/reduced
+handles agreed. These are hosted observations, not physical W2 results or budgets.
+
+Additional checkpoint [47773560980](https://github.com/weiliang79/nepteer/actions/runs/47773560980)
+failed a newly added immediate handle-count assertion before evidence saving. The
+following run explicitly recorded first-use 106→109 handles, then **109→109 across
+every remaining normal/error/output/timeout mode**, with repeated partial-attribute
+setup showing no growth. The one-time three-handle delta is retained as an observation;
+its precise OS/runtime attribution is not established. It is not silently discarded
+or claimed as proof of arbitrary process-wide leak freedom. Unique observer RAII
+ownership and stable subsequent counts establish the scoped repeated ownership check;
+these handles die with the standalone harness process. The final exact-cap fixture
+uses valid JSON plus whitespace, and requires complete valid evidence at the cap.
+
+Final native results and artifact verification are independently observed on the
+final commit and recorded with delivery, never inferred from compilation alone.
 
 ## 16. Dependencies, distribution and security
 
@@ -434,8 +465,13 @@ tests, rust:check, 150 Rust tests (two exporters intentionally ignored), rust:li
 bindings:check, both license inventories (10 JS groups / 459 Rust entries), false/true/
 restored-false web builds with both QAM output verifiers. Normal output is restored.
 Standalone formatting/portable tests/Clippy and Python tests are separately identified.
-Final documentation path/anchor audit, exact protected-blob counts, workflow review
-and git diff --check accompany delivery after final edits.
+The protected-blob audit verifies all **174 of 185 baseline files outside authorized
+existing-file edits**, including 29 historical decisions, six W1 files, 13 original
+W2 files, 88 production source/configuration files, three screenshots and three other
+workflows. All 202 local Markdown paths/anchors across eleven delivery documents
+resolve. Guidance policy prefixes and historical body/suffixes remain byte-identical;
+only the old current heading is explicitly reclassified historical. Final workflow
+review and git diff --check accompany delivery after final edits.
 
 Protected comparison includes every historical decision, W1 module/tests, original W2
 workspace including manifest/notices/lockfile, production Rust/frontend/bindings/
@@ -470,8 +506,9 @@ alone determines actual P08 disposition. Full W3 and W4 remain gated.
 
 ## 20. Disposition and next action
 
-Implementation is subject to exact-final controlled Windows validation and independent
-artifact inspection before being described as ready. No incomplete launcher is admitted
+Physical harness implementation and controlled validation are complete within the
+stated scope; readiness for PR review additionally requires successful exact-final CI
+and independent packaged-byte inspection recorded with delivery. No incomplete launcher is admitted
 by this record's existence. Material OS/filesystem/precision/cleanup limitations remain
 explicit even if all controlled tests pass. No P08/physical/production acceptance claim.
 
