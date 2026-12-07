@@ -6,8 +6,8 @@ publish = false
 
 [workspace]
 
-[dev-dependencies]
+[dependencies]
 serde_json = "=1.0.154"
 
-[target.'cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))'.dev-dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_System_ProcessStatus", "Win32_System_Memory", "Win32_System_Pipes"] }
+[target.'cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_System_ProcessStatus", "Win32_System_Memory", "Win32_System_Pipes", "Win32_Security", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_IO"] }

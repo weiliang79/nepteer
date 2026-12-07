@@ -1,3 +1,38 @@
+W3.1A.2 — Fixed W2 resource observer; physical execution separately gated
+
+CLI: --help | --version | measure <absolute-W2-exe-path> --evidence-dir <new-directory>
+Only explicit measure can launch, and only exact approved W2 with fixed --snapshot.
+Do not execute during W3.1A.2. After review/merge, W3.1B needs owner authorization.
+
+Read CONTRACT.md, POLICY-V0.3.md and W31B-PROCEDURE.md in the artifact (physical/
+in source). Exit 0 means complete raw evidence, not numerical acceptance/P08 closure.
+Exits: 64 invalid CLI; 65 unsupported; 66 identity rejected/no launch; 70 incomplete
+launch/observation/required evidence; 74 evidence write failure. Help/version 0.
+New directory contains resource.json and original w2-stdout.bin/w2-stderr.bin.
+Windows 11 x64, ordinary user, asInvoker/uiAccess=false; static CRT in CI package.
+No installation, services, drivers, network, reference executable or calibration.
+Original W2 is supplied separately; expected size 439296 bytes, SHA-256
+ d78c805a2073cfcdb7fab5da644ae0a902a838e217bcf256cfdb2ee8d3ad94a4
+
+Optional evaluate_resource.py (Python 3) reads exactly five explicit resource JSON
+paths; never executes W2 or declares physical acceptance. Compare exact integers,
+not floating point. Native CPU effective precision remains unestablished.
+
+New controlled fixture suite: compile tests/fixtures/physical-fixture.rs with rustc
+on Windows into target/physical-fixture.exe, then cargo test --release --locked
+--target x86_64-pc-windows-msvc -- --nocapture --test-threads=1. CI performs this.
+Fixture identities/args/failure injection are internal tests only. Release has no
+identity/argument/environment bypass. Physical test evidence is a separate schema.
+Standalone dependencies now include serde_json/windows-sys for the binary. Exact
+external package versions/checksums and existing notices remain unchanged.
+
+Historical investigation material below retains its original scope; current Version
+0.3 supersedes only its unapproved CPU/reference-budget prerequisite. The original
+research assessment/schema remain historical, not a current harness-readiness claim.
+To run historical tests alone use cargo test --release --locked --test native --
+--nocapture --test-threads=1. The old resource-method CI job now selects that suite
+explicitly so it does not depend on the new controlled fixture executable.
+
 W3.1A.1 update — PARTIAL CPU METHOD, NO PHYSICAL HARNESS
 
 CPU characterization records exact min/median/max, spread, sums/rational means

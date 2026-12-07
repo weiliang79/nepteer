@@ -44,6 +44,11 @@ on:
         type: boolean
         default: false
         required: false
+      build_resource_harness:
+        description: "W3.1A.2 fixed-target harness build and controlled fixtures only (never W2 execution)"
+        type: boolean
+        default: false
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -193,7 +198,7 @@ jobs:
             if (Test-Path $path) { Remove-Item -LiteralPath $path }
           }
       - name: Native retained-handle experiments (test executable children only)
-        run: cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture --test-threads=1
+        run: cargo test --release --locked --target x86_64-pc-windows-msvc --test native -- --nocapture --test-threads=1
       - name: Assess native method evidence without claiming physical readiness
         shell: pwsh
         run: ./assess-evidence.ps1
@@ -213,4 +218,69 @@ jobs:
             tools/system-snapshot-resource-harness/target/fixture-evidence.json
             tools/system-snapshot-resource-harness/target/method-assessment.json
             tools/system-snapshot-resource-harness/target/dependency-inventory.json
+            tools/system-snapshot-resource-harness/target/cpu-characterization.json
+
+  resource-harness:
+    name: W3.1A.2 physical harness — controlled validation only
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.build_resource_harness == true &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/w31a2-resource-screening-harness-completion')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/system-snapshot-resource-harness
+    env:
+      NEPTEER_HARNESS_REVISION: ${{ github.sha }}
+      RUSTFLAGS: "-C target-feature=+crt-static"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/system-snapshot-resource-harness -> target
+      - run: cargo fetch --locked
+      - run: cargo fmt -- --check
+      - run: cargo clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Compile controlled synthetic target (never distributed)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force target | Out-Null
+          rustc --edition=2021 -C opt-level=2 -C target-feature=+crt-static --target x86_64-pc-windows-msvc tests/fixtures/physical-fixture.rs -o target/physical-fixture.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Controlled target compilation failed' }
+          foreach ($name in @('physical-fixture-evidence.json','fixture-evidence.json','method-assessment.json','cpu-characterization.json')) {
+            $path = Join-Path target $name
+            if (Test-Path $path) { Remove-Item -LiteralPath $path }
+          }
+      - name: Fixed identity, restricted inheritance, capture, ownership and accounting fixtures
+        run: cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture --test-threads=1
+      - name: Preserve and assess historical measurement regression separately
+        shell: pwsh
+        run: |
+          ./assess-evidence.ps1
+          python -m unittest discover -p 'test_*.py'
+          if ($LASTEXITCODE -ne 0) { throw 'Policy and historical characterization tests failed' }
+          python characterize_cpu.py
+          if ($LASTEXITCODE -ne 0) { throw 'Historical characterization failed' }
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - name: Verify release behavior, PE, actual manifest, imports and standalone package
+        shell: pwsh
+        run: ./verify-physical-artifact.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: W31A2-system-snapshot-resource-harness-windows-x86_64-${{ github.sha }}
+          if-no-files-found: error
+          path: tools/system-snapshot-resource-harness/target/w31a2-artifact/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: W31A2-controlled-evidence-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            tools/system-snapshot-resource-harness/target/physical-fixture-evidence.json
+            tools/system-snapshot-resource-harness/target/fixture-evidence.json
+            tools/system-snapshot-resource-harness/target/method-assessment.json
             tools/system-snapshot-resource-harness/target/cpu-characterization.json
