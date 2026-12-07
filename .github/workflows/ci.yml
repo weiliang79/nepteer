@@ -281,6 +281,7 @@ jobs:
           if-no-files-found: error
           path: |
             tools/system-snapshot-resource-harness/target/physical-fixture-evidence.json
+            tools/system-snapshot-resource-harness/target/physical-fixture-output/
             tools/system-snapshot-resource-harness/target/fixture-evidence.json
             tools/system-snapshot-resource-harness/target/method-assessment.json
             tools/system-snapshot-resource-harness/target/cpu-characterization.json

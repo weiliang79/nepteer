@@ -339,9 +339,9 @@ impl Capture {
             error: None,
         })
     }
-    fn pump(&mut self, pipe: &OwnedHandle) {
+    fn pump(&mut self, pipe: &OwnedHandle) -> bool {
         if self.eof || self.error.is_some() {
-            return;
+            return false;
         }
         let mut available = 0;
         // SAFETY: sole reader of an owned synchronous anonymous pipe; no competing read.
@@ -362,10 +362,10 @@ impl Capture {
             } else {
                 self.error = Some(json!({"operation":"PeekNamedPipe","win32_error":e}));
             }
-            return;
+            return false;
         }
         if available == 0 {
-            return;
+            return false;
         }
         let mut buffer = [0u8; 8192];
         let mut n = 0;
@@ -374,13 +374,14 @@ impl Capture {
         // streams/deadlines/termination fair observation. No unbounded reader thread.
         if unsafe { ReadFile(raw(pipe), buffer.as_mut_ptr(), count, &mut n, null_mut()) } == 0 {
             self.error = Some(err("ReadFile"));
-            return;
+            return false;
         }
         let retain = (n as usize).min(self.cap - self.bytes.len());
         self.bytes.extend_from_slice(&buffer[..retain]);
         if retain < n as usize {
             self.truncated = true;
         }
+        n > 0
     }
     fn ok(&self) -> bool {
         self.eof && !self.truncated && self.error.is_none()
@@ -562,11 +563,13 @@ fn observe(verified: &Verified, args: &str, wait_limit: Duration) -> Result<Obse
             exceptional = Some(json!({"state":"observation_timeout"}));
             break;
         }
-        out.pump(&stdout.read);
-        errors.pump(&stderr.read);
+        let progressed = out.pump(&stdout.read) | errors.pump(&stderr.read);
         if out.truncated || errors.truncated || out.error.is_some() || errors.error.is_some() {
             exceptional = Some(json!({"state":"output_capture_failure"}));
             break;
+        }
+        if progressed {
+            continue;
         }
         // A 1 ms native wait can return promptly on termination. Pumping never blocks on
         // empty/full pipes; polling overhead belongs to the measured invocation interval.
@@ -612,9 +615,8 @@ fn observe(verified: &Verified, args: &str, wait_limit: Duration) -> Result<Obse
         && out.error.is_none()
         && errors.error.is_none()
     {
-        out.pump(&stdout.read);
-        errors.pump(&stderr.read);
-        if !(out.eof && errors.eof) {
+        let progressed = out.pump(&stdout.read) | errors.pump(&stderr.read);
+        if !progressed && !(out.eof && errors.eof) {
             std::thread::sleep(Duration::from_millis(1));
         }
     }

@@ -105,6 +105,14 @@ fn native_identity_capture_ownership_and_measurement() {
             },
         )
         .unwrap();
+        let index = reports.len();
+        let output_dir =
+            PathBuf::from("target/physical-fixture-output").join(format!("{index:02}-{mode}"));
+        std::fs::create_dir_all(&output_dir).unwrap();
+        std::fs::write(output_dir.join("stdout.bin"), &o.stdout).unwrap();
+        std::fs::write(output_dir.join("stderr.bin"), &o.stderr).unwrap();
+        reports.push(json!({"mode":mode,"report":o.report,"stdout_bytes":o.stdout.len().to_string(),"stderr_bytes":o.stderr.len().to_string()}));
+        std::fs::write("target/physical-fixture-evidence.json",serde_json::to_vec_pretty(&json!({"schema":"nepteer.w31a2-controlled-validation.v1","revision":option_env!("NEPTEER_HARNESS_REVISION"),"physical_target_executed":false,"partial":true,"observer_children_completed":reports.len(),"reports":reports})).unwrap()).unwrap();
         let r = &o.report;
         assert!(
             String::from_utf8_lossy(&o.stderr).contains("sentinel_excluded"),
@@ -119,6 +127,12 @@ fn native_identity_capture_ownership_and_measurement() {
             assert_eq!(r["cleanup"]["remaining_owned_children"], "0");
         }
         if ["valid", "both", "buffer", "memory"].contains(&mode) {
+            let mut expected =
+                include_bytes!("../../tests/fixtures/physical-fixture-report.json").to_vec();
+            if mode == "buffer" {
+                expected.extend_from_slice(&[b' '; 32768]);
+            }
+            assert_eq!(o.stdout, expected, "original stdout bytes changed");
             assert_eq!(
                 r["diagnostic"]["state"], "valid_complete_success",
                 "{mode}: {r}"
@@ -158,7 +172,6 @@ fn native_identity_capture_ownership_and_measurement() {
             ),
             exact(&c["cpu"]["total"]["value"])
         );
-        reports.push(json!({"mode":mode,"report":r,"stdout_bytes":o.stdout.len().to_string(),"stderr_bytes":o.stderr.len().to_string()}));
     }
     std::env::set_var("NEPTEER_W31A2_MODE", "stalled");
     for name in [
