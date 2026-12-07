@@ -146,8 +146,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: tools/system-snapshot-diagnostic -> target
-      - name: Fetch complete locked standalone graph for offline inventory
-        run: cargo fetch --locked
       - run: cargo fmt -- --check
       - run: cargo clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
       - name: Deterministic adapters, parser, W1, ABI and non-acquiring CLI tests
