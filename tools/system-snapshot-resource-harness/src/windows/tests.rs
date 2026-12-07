@@ -1,5 +1,13 @@
 use super::*;
 use std::io::Write;
+fn handle_count() -> u32 {
+    let mut n = 0;
+    assert_ne!(
+        unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut n) },
+        0
+    );
+    n
+}
 fn fixture_path() -> PathBuf {
     std::env::current_dir()
         .unwrap()
@@ -37,7 +45,18 @@ fn native_identity_capture_ownership_and_measurement() {
     std::fs::copy(&source, &exe).unwrap();
     let mut id = json!({});
     assert!(verify(&exe, &mut id).is_err()); // physical constants reject fixture
-    assert!(verify(Path::new("relative.exe"), &mut id).is_err());
+    for path in [
+        "relative.exe",
+        r"\\unreachable.invalid\share\target.exe",
+        r"\\?\GLOBALROOT\Device\HarddiskVolume1\target.exe",
+        r"C:target.exe",
+        r"C:\target.exe:alternate",
+    ] {
+        assert!(verify(Path::new(path), &mut id).is_err());
+    }
+    FAULT.with(|f| f.set(Some("reparse_attribute")));
+    assert!(verify(&exe, &mut id).is_err());
+    FAULT.with(|f| f.set(None));
     assert!(verify(&root.join("missing.exe"), &mut id).is_err());
     let b = std::fs::read(&exe).unwrap();
     assert!(verify_inner(&exe, b.len() as u64, &"0".repeat(64), &mut id).is_err());
@@ -45,6 +64,9 @@ fn native_identity_capture_ownership_and_measurement() {
     std::fs::write(&fake, b"abc").unwrap();
     assert!(verify_inner(&fake, 3, &hash(b"abc").unwrap(), &mut id).is_err());
     let v = verified(&exe);
+    let hardlink = root.join("same file hardlink.exe");
+    std::fs::hard_link(&exe, &hardlink).unwrap();
+    assert!(OpenOptions::new().write(true).open(&hardlink).is_err());
     assert!(
         OpenOptions::new().write(true).open(&exe).is_err(),
         "verified file denies write"
@@ -95,6 +117,7 @@ fn native_identity_capture_ownership_and_measurement() {
         "stalled",
     ] {
         std::env::set_var("NEPTEER_W31A2_MODE", mode);
+        let before = handle_count();
         let o = observe(
             &v,
             "--snapshot",
@@ -105,6 +128,32 @@ fn native_identity_capture_ownership_and_measurement() {
             },
         )
         .unwrap();
+        assert!(handle_count() <= before + 1, "observer leaked handles");
+        let shaped = json!({"identity":{"state":"verified"},"observation":o.report});
+        if ["valid", "both", "buffer", "memory"].contains(&mode) {
+            assert!(complete(&shaped));
+        } else {
+            assert!(!complete(&shaped));
+        }
+        if mode == "valid" {
+            let evidence = root.join(format!("success-evidence-{}", reports.len()));
+            std::fs::create_dir(&evidence).unwrap();
+            let mut saved = shaped.clone();
+            assert_eq!(preserve(&mut saved, &o.stdout, &o.stderr, &evidence, 0), 0);
+            assert_eq!(
+                std::fs::read(evidence.join("w2-stdout.bin")).unwrap(),
+                o.stdout
+            );
+            let failed = root.join(format!("failed-evidence-{}", reports.len()));
+            std::fs::create_dir(&failed).unwrap();
+            std::fs::create_dir(failed.join("w2-stdout.bin")).unwrap();
+            assert_eq!(preserve(&mut saved, &o.stdout, &o.stderr, &failed, 0), 74);
+            let saved: Value =
+                serde_json::from_slice(&std::fs::read(failed.join("resource.json")).unwrap())
+                    .unwrap();
+            assert_eq!(saved["observation"]["external_exit"]["value"], 0);
+            assert_eq!(saved["output_preservation"]["state"], "write_failure");
+        }
         let index = reports.len();
         let output_dir =
             PathBuf::from("target/physical-fixture-output").join(format!("{index:02}-{mode}"));
@@ -173,6 +222,13 @@ fn native_identity_capture_ownership_and_measurement() {
             exact(&c["cpu"]["total"]["value"])
         );
     }
+    let before = handle_count();
+    FAULT.with(|f| f.set(Some("after_attributes")));
+    for _ in 0..5 {
+        assert!(observe(&v, "--snapshot", WAIT_LIMIT).is_err());
+    }
+    FAULT.with(|f| f.set(None));
+    assert_eq!(before, handle_count(), "partial setup leaked handles");
     std::env::set_var("NEPTEER_W31A2_MODE", "stalled");
     for name in [
         "after_attributes",

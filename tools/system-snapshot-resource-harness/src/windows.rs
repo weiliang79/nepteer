@@ -7,10 +7,10 @@ use std::{
     io::{Read, Seek, SeekFrom},
     os::windows::{
         ffi::OsStrExt,
-        fs::OpenOptionsExt,
+        fs::{MetadataExt, OpenOptionsExt},
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
     },
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf, Prefix},
     ptr::{null, null_mut},
     time::{Duration, Instant},
 };
@@ -18,7 +18,12 @@ use windows_sys::Win32::{
     Foundation::*,
     Security::{Cryptography::*, SECURITY_ATTRIBUTES},
     Storage::FileSystem::*,
-    System::{Pipes::*, ProcessStatus::*, Threading::*, WindowsProgramming::QueryProcessCycleTime},
+    System::{
+        Pipes::*,
+        ProcessStatus::*,
+        Threading::*,
+        WindowsProgramming::{QueryProcessCycleTime, DRIVE_FIXED},
+    },
 };
 #[cfg(test)]
 thread_local! {static FAULT: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };}
@@ -128,7 +133,7 @@ fn hash(bytes: &[u8]) -> Result<String, Value> {
 struct Verified {
     path: PathBuf,
     _file: File,
-    _parents: Vec<OwnedHandle>,
+    _parents: Vec<File>,
 }
 fn verify(path: &Path, identity: &mut Value) -> Result<Verified, Value> {
     verify_inner(path, W2_SIZE, W2_HASH, identity)
@@ -139,56 +144,74 @@ fn verify_inner(
     expected_hash: &str,
     identity: &mut Value,
 ) -> Result<Verified, Value> {
-    // Canonicalization resolves reparse traversal; lock resolved ancestors before file open.
-    // A local drive is required, avoiding remote share/device namespace assumptions.
-    if !path.is_absolute() {
+    // Reject remote/device/relative paths BEFORE any filesystem traversal. Walk and
+    // pin every local component without following reparse points; no UNC resolution.
+    let mut components = path.components();
+    let drive = match components.next() {
+        Some(Component::Prefix(p)) => match p.kind() {
+            Prefix::Disk(d) | Prefix::VerbatimDisk(d) => d,
+            _ => return Err(json!({"state":"local_drive_path_required"})),
+        },
+        _ => return Err(json!({"state":"absolute_local_path_required"})),
+    };
+    if !matches!(components.next(), Some(Component::RootDir)) {
         return Err(json!({"state":"absolute_local_path_required"}));
     }
-    let p = std::fs::canonicalize(path).map_err(|e| io_err("canonicalize", e))?;
-    let w = wide(p.as_os_str())?;
-    if w.len() < 8
-        || w[..4] != [92, 92, 63, 92]
-        || w[5] != 58
-        || w[6] != 92
-        || !((w[4] as u8).is_ascii_alphabetic())
-    {
-        return Err(json!({"state":"local_drive_path_required"}));
+    let mut selected = PathBuf::from(format!("\\\\?\\{}:\\", char::from(drive)));
+    let drive_name = wide(selected.as_os_str())?;
+    if unsafe { GetDriveTypeW(drive_name.as_ptr()) } != DRIVE_FIXED {
+        return Err(json!({"state":"fixed_local_drive_required"}));
+    }
+    let mut count = 0;
+    for component in components {
+        match component {
+            Component::Normal(name) if !name.encode_wide().any(|c| c == 0 || c == 58) => {
+                selected.push(name);
+                count += 1;
+            }
+            _ => return Err(json!({"state":"invalid_path_component"})),
+        }
+    }
+    if count == 0 {
+        return Err(json!({"state":"executable_file_required"}));
     }
     let mut parents = Vec::new();
-    // Root first: ancestors cannot subsequently be renamed out from under later opens.
-    let chain: Vec<_> = p
+    let chain: Vec<_> = selected
         .parent()
         .ok_or(json!({"state":"missing_parent"}))?
         .ancestors()
         .collect();
     for parent in chain.into_iter().rev() {
-        let name = wide(parent.as_os_str())?;
-        // SAFETY: NUL terminated absolute path; directory access, no inheritance;
-        // deny FILE_SHARE_DELETE to pin each resolved path component until after launch.
-        let h = unsafe {
-            CreateFileW(
-                name.as_ptr(),
-                FILE_READ_ATTRIBUTES,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                null(),
-                OPEN_EXISTING,
-                FILE_FLAG_BACKUP_SEMANTICS,
-                null_mut(),
-            )
-        };
-        if h == INVALID_HANDLE_VALUE {
-            return Err(err("CreateFileW_parent_lock"));
+        let f = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(parent)
+            .map_err(|e| io_err("open_parent_no_reparse_deny_write_delete", e))?;
+        let m = f.metadata().map_err(|e| io_err("parent_attributes", e))?;
+        if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            || !m.is_dir()
+            || fault("reparse_attribute")
+        {
+            return Err(json!({"state":"reparse_or_nondirectory_parent_rejected"}));
         }
-        parents.push(own(h));
+        parents.push(f);
     }
     let mut f = OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ)
-        .open(&p)
-        .map_err(|e| io_err("open_deny_write_delete", e))?;
-    if !f.metadata().map_err(|e| io_err("metadata", e))?.is_file() {
-        return Err(json!({"state":"regular_file_required"}));
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&selected)
+        .map_err(|e| io_err("open_deny_write_delete_no_reparse", e))?;
+    let metadata = f.metadata().map_err(|e| io_err("metadata", e))?;
+    if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 || !metadata.is_file() {
+        return Err(json!({"state":"regular_nonreparse_file_required"}));
     }
+    // Every ancestor and final file is now pinned, nonreparse and denies write/delete
+    // sharing. Canonicalization cannot traverse an unexamined remote reparse component.
+    let p = std::fs::canonicalize(&selected)
+        .map_err(|e| io_err("canonicalize_pinned_local_path", e))?;
+    let w = wide(p.as_os_str())?;
     // Obtain resolved path from the pinned handle; reject race/reparse path divergence.
     let mut final_name = vec![0u16; 32768];
     // SAFETY: file handle and allocated UTF16 output storage, normalized DOS path flags 0.
@@ -652,7 +675,7 @@ fn metric_valid(v: &Value, positive: bool) -> bool {
         None => false,
     }
 }
-pub fn complete(r: &Value) -> bool {
+fn complete(r: &Value) -> bool {
     let c = &r["observation"]["counters"];
     let o = &r["observation"];
     r["identity"]["state"] == "verified"
@@ -708,11 +731,12 @@ pub fn measure(target: &Path, dir: &Path) -> u8 {
     if complete(&report) {
         code = 0;
     }
+    report["overall_before_serialization"] = ns(overall.elapsed());
+    preserve(&mut report, &stdout, &stderr, dir, code)
+}
+fn preserve(report: &mut Value, stdout: &[u8], stderr: &[u8], dir: &Path, mut code: u8) -> u8 {
     let mut writes = Vec::new();
-    for (name, b) in [
-        ("w2-stdout.bin", stdout.as_slice()),
-        ("w2-stderr.bin", stderr.as_slice()),
-    ] {
+    for (name, b) in [("w2-stdout.bin", stdout), ("w2-stderr.bin", stderr)] {
         if let Err(e) = write_new(&dir.join(name), b) {
             writes.push(io_err(name, e));
         }
@@ -724,7 +748,6 @@ pub fn measure(target: &Path, dir: &Path) -> u8 {
         json!({"state":"write_failure","errors":writes})
     };
     report["harness_exit_code"] = json!(code);
-    report["overall_before_serialization"] = ns(overall.elapsed());
     let bytes = serde_json::to_vec_pretty(&report).expect("JSON values serialize");
     if let Err(e) = write_new(&dir.join("resource.json"), &bytes) {
         eprintln!("resource evidence write failure: {e}");

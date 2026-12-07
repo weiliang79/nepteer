@@ -10,16 +10,21 @@ nepteer.standalone-resource-screening.v0.3. Artifact identity separately records
 
 `identity` records expected/actual size as decimal bytes and SHA-256, verified state,
 actual PE machine, or a failure. Verification failure leaves `observation` null and
-never launches. Absolute explicitly selected local-drive paths only. Canonicalize,
-lock resolved parent directories denying delete sharing, open file with read access
-and FILE_SHARE_READ only (deny writes/replacement), compare handle-resolved final
-path, size/hash/PE, hold locks through observation and cleanup. Process creation uses
-that explicit path. This is proportionate path/file pinning, not an atomic native
-hash-to-execution transaction or protection against privileged filesystem tampering.
-Use an operator-controlled local directory, trusted OS/filesystem and OS DLL loading.
-Hard links share the pinned file's share restrictions. Resolved ancestors and final
-path are checked; network/device paths are rejected. No trust in operator-supplied
-hashes, PATH, shells, or arbitrary arguments. No executable path is logged in JSON.
+never launches. Absolute explicitly selected fixed local-drive paths only. Reject UNC, device,
+relative, alternate-stream and parent-traversal forms before filesystem traversal.
+GetDriveTypeW must identify a fixed local drive. Walk components root-first with
+OPEN_REPARSE_POINT and directory attribute handles; reject reparse/non-directory
+components, denying write/delete sharing. Open the final regular nonreparse file
+with read access and FILE_SHARE_READ only. Canonicalize only after these locks,
+compare handle-resolved final path, size/hash/PE, hold all locks through observation
+and cleanup. Process creation uses that explicit path. No pre-verification UNC
+resolution is attempted. Reparse points are refused rather than followed.
+
+This is proportionate path/file pinning, not an atomic native hash-to-execution
+transaction or protection against privileged filesystem tampering. Use an
+operator-controlled local directory and trusted OS/filesystem/OS DLL loading.
+Hard links share the pinned file's restrictions. No operator-supplied hash, PATH,
+shell or arbitrary arguments. No executable path is logged in JSON.
 
 `observation` distinguishes launch, normal/exceptional termination and reason,
 external exit (small u32 JSON integer), diagnostic envelope/acquisition validity,
