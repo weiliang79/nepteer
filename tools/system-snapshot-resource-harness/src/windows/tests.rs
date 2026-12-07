@@ -128,7 +128,14 @@ fn native_identity_capture_ownership_and_measurement() {
             },
         )
         .unwrap();
-        assert!(handle_count() <= before + 1, "observer leaked handles");
+        let after = handle_count();
+        println!("W31A2 handle count mode={mode}: before={before} after={after}");
+        if !reports.is_empty() {
+            assert_eq!(
+                after, before,
+                "per-invocation handle growth after first-use initialization"
+            );
+        }
         let shaped = json!({"identity":{"state":"verified"},"observation":o.report});
         if ["valid", "both", "buffer", "memory"].contains(&mode) {
             assert!(complete(&shaped));
@@ -160,7 +167,7 @@ fn native_identity_capture_ownership_and_measurement() {
         std::fs::create_dir_all(&output_dir).unwrap();
         std::fs::write(output_dir.join("stdout.bin"), &o.stdout).unwrap();
         std::fs::write(output_dir.join("stderr.bin"), &o.stderr).unwrap();
-        reports.push(json!({"mode":mode,"report":o.report,"stdout_bytes":o.stdout.len().to_string(),"stderr_bytes":o.stderr.len().to_string()}));
+        reports.push(json!({"mode":mode,"report":o.report,"stdout_bytes":o.stdout.len().to_string(),"stderr_bytes":o.stderr.len().to_string(),"handles_before":before,"handles_after":after}));
         std::fs::write("target/physical-fixture-evidence.json",serde_json::to_vec_pretty(&json!({"schema":"nepteer.w31a2-controlled-validation.v1","revision":option_env!("NEPTEER_HARNESS_REVISION"),"physical_target_executed":false,"partial":true,"observer_children_completed":reports.len(),"reports":reports})).unwrap()).unwrap();
         let r = &o.report;
         assert!(
