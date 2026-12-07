@@ -1,3 +1,29 @@
+W3.1A.1 update — PARTIAL CPU METHOD, NO PHYSICAL HARNESS
+
+CPU characterization records exact min/median/max, spread, sums/rational means
+and overlap from every reviewed observation. It derives no acceptance threshold.
+The reference workload allowance and variability criterion remain unjustified;
+no physical reference identity, command or artifact is admitted.
+See docs/decisions/w31a1-p08-cpu-budget-and-harness-completion.md from repo root.
+
+Additional portable checks (workspace directory):
+  python3 -m unittest test_characterize_cpu.py
+  python3 characterize_cpu.py path/to/fixture-evidence.json output.json
+Windows CI uses python rather than python3. No child is launched by analysis.
+Original W3.1A schema/results remain historical evidence, byte-preserved.
+New summary schema: nepteer.w31a1-cpu-characterization.v1.
+Native suite must use --test-threads=1: original 19 measured children plus one
+separate finite stalled-child cleanup test. The latter supplies no CPU budget.
+Both controlled pipes are pumped while waiting, capped at 4096 bytes per stream.
+A shared 10-second observation/handshake deadline replaces blocking line reads;
+exceptional owned-child cleanup observes up to 5 seconds. Synchronous native calls
+can still block; no hard total native/IPC/cleanup deadline is established.
+This is not physical-grade arbitrary-output/identity/exceptional-ownership proof.
+The original investigation workflow input also permits this exact follow-up branch.
+Only four JSON evidence files are uploaded; no executable is distributed.
+
+Historical W3.1A workspace description (updated execution details below):
+
 W3.1A resource-accounting method investigation — NOT A PHYSICAL HARNESS
 
 Status: partial method established; proposed 5/10 ms CPU-time budget cannot be
@@ -15,7 +41,7 @@ Portable deterministic test/check:
   cargo fmt -- --check
   cargo clippy --all-targets --locked -- -D warnings
 Native Windows x64 MSVC bounded experiment (authorized fixtures only):
-  cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture
+  cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture --test-threads=1
   ./assess-evidence.ps1
 
 The native integration test creates only its own current test executable, using
@@ -36,15 +62,13 @@ physical measurement schema. Exact counters/byte sizes/ns durations are decimal
 strings. Returned zeros remain explicit; failed BOOLs preserve immediate errors
 and null values. See the decision record for contract and limitations.
 
-10 s termination observation; exceptional drop attempts only owned-child kill
-then observes up to 5 s. The synchronized fixture has blocking line handshakes;
-there is no hard total native/IPC timeout. Fixed fixture output is <1 KiB per
-stream and capture is limited to 4096 bytes (4097th byte rejects). This is not
-an output-capture design validated against untrusted or arbitrary executables.
-CI job has an independent 10 minute infrastructure limit. No permanent worker.
+Controlled fixture timing/capture now uses the W3.1A.1 pumping contract above.
+Individual Win32 calls and exceptional cleanup retain explicit limitations.
+CI has an independent 10 minute infrastructure limit; no permanent worker.
 
 Opt-in Desktop CI input validate_resource_method=true defaults false, guarded
-to main or feat/w31a-resource-measurement-harness. W2 input must remain false.
+to main, feat/w31a-resource-measurement-harness, or
+feat/w31a1-cpu-budget-harness-completion. W2 input must remain false.
 Only JSON evidence is uploaded; no fixture or physical executable is packaged.
 No --help/--version/empty/invalid physical CLI exists because no launcher exists.
 

@@ -3,15 +3,16 @@
 #![cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))]
 use serde_json::{json, Value};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{Read, Write},
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     process::{Child, Command, Stdio},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::{DuplicateHandle, GetLastError, FILETIME, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
     System::{
         Memory::{VirtualAlloc, VirtualFree, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE},
+        Pipes::PeekNamedPipe,
         ProcessStatus::{
             K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
         },
@@ -141,6 +142,10 @@ fn fixture_child() {
             drop(Region::touched());
             println!("W31A:done");
         }
+        "stalled_handshake" => {
+            // Finite fallback even if the parent fails; never hardware work.
+            std::thread::sleep(Duration::from_secs(2));
+        }
         "nonzero" => std::process::exit(7),
         _ => panic!("not a reviewed fixture"),
     }
@@ -158,6 +163,43 @@ impl Drop for OwnedChild {
         }
     }
 }
+// Test-only anonymous pipes, no descendants or arbitrary child output. Peek before
+// reading prevents the old blocking line handshake. Each stream is capped at 4096.
+// No hard deadline for an individual Win32 call is claimed.
+fn drain_available<T: Read + AsRawHandle>(pipe: &mut T, out: &mut Vec<u8>) -> std::io::Result<()> {
+    let mut available = 0;
+    // SAFETY: borrowed valid pipe handle, no buffer, writable count.
+    let ok = unsafe {
+        PeekNamedPipe(
+            pipe.as_raw_handle() as HANDLE,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            &mut available,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(109) {
+            return Ok(());
+        } // ERROR_BROKEN_PIPE: EOF
+        return Err(error);
+    }
+    let count = usize::try_from(available).unwrap();
+    if count > 4096usize.saturating_sub(out.len()) {
+        return Err(std::io::Error::other(
+            "controlled fixture output cap exceeded",
+        ));
+    }
+    if count != 0 {
+        let mut bytes = [0u8; 4096];
+        let n = pipe.read(&mut bytes[..count])?;
+        out.extend_from_slice(&bytes[..n]);
+    }
+    Ok(())
+}
+
 fn observe(mode: &str) -> Value {
     let start = Instant::now();
     let child = Command::new(std::env::current_exe().unwrap())
@@ -171,39 +213,49 @@ fn observe(mode: &str) -> Value {
     let created_ns = start.elapsed().as_nanos().to_string();
     let mut child = OwnedChild(child);
     let h = child.0.as_raw_handle() as HANDLE;
-    let mut stdout = BufReader::new(child.0.stdout.take().unwrap().take(4097));
-    let mut captured = String::new();
+    let mut stdout = child.0.stdout.take().unwrap();
+    let mut stderr_pipe = child.0.stderr.take().unwrap();
+    let mut captured = Vec::new();
+    let mut stderr = Vec::new();
     let mut in_flight = Vec::new();
-    // All fixture output is <1 KiB per stream. Reader threads are unnecessary;
-    // only the memory fixture handshakes while alive. CI has a separate job limit.
-    if mode == "memory" {
-        for label in ["touched", "released"] {
-            loop {
-                let mut line = String::new();
-                assert_ne!(stdout.read_line(&mut line).unwrap(), 0);
-                captured.push_str(&line);
-                assert!(captured.len() < 4096);
-                if line.trim() == format!("W31A:{label}") {
-                    break;
-                }
+    let deadline = start + Duration::from_secs(10);
+    let mut next_handshake = 0;
+    loop {
+        drain_available(&mut stdout, &mut captured).unwrap();
+        drain_available(&mut stderr_pipe, &mut stderr).unwrap();
+        if mode == "memory" && next_handshake < 2 {
+            let label = ["touched", "released"][next_handshake];
+            if captured
+                .windows(label.len() + 6)
+                .any(|w| w == format!("W31A:{label}\n").as_bytes())
+            {
+                in_flight.push(json!({"phase":label,"counters":counters(h)}));
+                child
+                    .0
+                    .stdin
+                    .as_mut()
+                    .unwrap()
+                    .write_all(b"continue\n")
+                    .unwrap();
+                next_handshake += 1;
             }
-            in_flight.push(json!({"phase":label,"counters":counters(h)}));
-            child
-                .0
-                .stdin
-                .as_mut()
-                .unwrap()
-                .write_all(b"continue\n")
-                .unwrap();
         }
+        // SAFETY: only the retained handle of our child; zero-time observation.
+        let wait = unsafe { WaitForSingleObject(h, 0) };
+        if wait == WAIT_OBJECT_0 {
+            break;
+        }
+        assert_eq!(wait, WAIT_TIMEOUT);
+        assert!(
+            Instant::now() < deadline,
+            "fixture/handshake deadline; owned cleanup follows"
+        );
+        std::thread::sleep(Duration::from_millis(1));
     }
-    // SAFETY: live borrowed child handle, finite observation limit; signal means terminated.
-    let wait = unsafe { WaitForSingleObject(h, 10000) };
-    assert_ne!(
-        wait, WAIT_TIMEOUT,
-        "fixture observation limit; owned cleanup follows"
-    );
-    assert_eq!(wait, WAIT_OBJECT_0);
+    assert!(mode != "memory" || next_handshake == 2);
+    // These fixed children create no descendants; all their writes precede termination.
+    drain_available(&mut stdout, &mut captured).unwrap();
+    drain_available(&mut stderr_pipe, &mut stderr).unwrap();
     let observed_ns = start.elapsed().as_nanos().to_string();
     let after_exit = counters(h);
     let mut restricted = std::ptr::null_mut();
@@ -228,23 +280,17 @@ fn observe(mode: &str) -> Value {
     let mut code = 0;
     // SAFETY: signaled retained process handle and writable u32.
     assert_ne!(unsafe { GetExitCodeProcess(h, &mut code) }, 0);
-    stdout.read_to_string(&mut captured).unwrap();
-    assert!(captured.len() <= 4096);
-    let mut stderr = Vec::new();
-    child
-        .0
-        .stderr
-        .take()
-        .unwrap()
-        .take(4097)
-        .read_to_end(&mut stderr)
-        .unwrap();
-    assert!(stderr.len() <= 4096);
-    assert_eq!(child.0.wait().unwrap().code().unwrap() as u32, code);
+    assert_eq!(
+        child.0.try_wait().unwrap().unwrap().code().unwrap() as u32,
+        code
+    );
+    let captured = String::from_utf8(captured).unwrap();
     assert_eq!(code, if mode == "nonzero" { 7 } else { 0 });
-    json!({"fixture":mode,"creation_return_ns":created_ns,"termination_observed_ns":observed_ns,
+    let report = json!({"fixture":mode,"creation_return_ns":created_ns,"termination_observed_ns":observed_ns,
         "limited_after_exit":limited_after_exit,"external_exit_code":code,"in_flight":in_flight,"after_exit":after_exit,
-        "stdout":captured,"stderr":String::from_utf8(stderr).unwrap(),"cleanup":"termination_confirmed_owned_handle_released_on_drop"})
+        "stdout":captured,"stderr":String::from_utf8(stderr).unwrap(),"cleanup":"termination_confirmed_owned_handle_released_on_drop"});
+    println!("observation:{}", serde_json::to_string(&report).unwrap());
+    report
 }
 #[test]
 fn retained_handle_experiment() {
@@ -301,4 +347,32 @@ fn zero_units_and_large_values_are_explicit() {
         4294967299
     );
     assert!(nepteer_system_snapshot_resource_harness::combined_cpu(u64::MAX, 1).is_none());
+}
+
+#[test]
+fn stalled_handshake_has_owned_cleanup() {
+    let mut child = OwnedChild(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "fixture_child", "--ignored", "--nocapture"])
+            .env("NEPTEER_W31A_FIXTURE", "stalled_handshake")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let h = child.0.as_raw_handle() as HANDLE;
+    let mut output = Vec::new();
+    let mut stdout = child.0.stdout.take().unwrap();
+    let deadline = Instant::now() + Duration::from_millis(20);
+    while Instant::now() < deadline {
+        drain_available(&mut stdout, &mut output).unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    // SAFETY: our child only; the finite stalled fixture should still be alive.
+    assert_eq!(unsafe { WaitForSingleObject(h, 0) }, WAIT_TIMEOUT);
+    child.0.kill().unwrap();
+    assert_eq!(unsafe { WaitForSingleObject(h, 5000) }, WAIT_OBJECT_0);
+    drain_available(&mut stdout, &mut output).unwrap();
+    assert!(child.0.try_wait().unwrap().is_some());
 }
