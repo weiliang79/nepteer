@@ -39,6 +39,11 @@ on:
         type: boolean
         default: false
         required: false
+      validate_resource_method:
+        description: "W3.1A controlled resource fixtures only (never W2 acquisition)"
+        type: boolean
+        default: false
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -154,3 +159,41 @@ jobs:
           name: W2-system-snapshot-diagnostic-windows-x86_64-${{ github.sha }}
           if-no-files-found: error
           path: tools/system-snapshot-diagnostic/target/w2-artifact/*
+
+  resource-method:
+    name: W3.1A resource method — controlled fixtures only
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.validate_resource_method == true &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/w31a-resource-measurement-harness')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/system-snapshot-resource-harness
+    env:
+      NEPTEER_HARNESS_REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/system-snapshot-resource-harness -> target
+      - run: cargo fmt -- --check
+      - run: cargo clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Native retained-handle experiments (test executable children only)
+        run: cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture
+      - name: Assess native method evidence without claiming physical readiness
+        shell: pwsh
+        run: ./assess-evidence.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: W31A-method-evidence-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            tools/system-snapshot-resource-harness/target/fixture-evidence.json
+            tools/system-snapshot-resource-harness/target/method-assessment.json
+            tools/system-snapshot-resource-harness/target/dependency-inventory.json
