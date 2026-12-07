@@ -198,7 +198,7 @@ jobs:
             if (Test-Path $path) { Remove-Item -LiteralPath $path }
           }
       - name: Native retained-handle experiments (test executable children only)
-        run: cargo test --release --locked --target x86_64-pc-windows-msvc --test native -- --nocapture --test-threads=1
+        run: cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture --test-threads=1 --skip windows::tests::native_identity_capture_ownership_and_measurement
       - name: Assess native method evidence without claiming physical readiness
         shell: pwsh
         run: ./assess-evidence.ps1

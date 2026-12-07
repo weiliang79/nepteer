@@ -30,8 +30,8 @@ Historical investigation material below retains its original scope; current Vers
 0.3 supersedes only its unapproved CPU/reference-budget prerequisite. The original
 research assessment/schema remain historical, not a current harness-readiness claim.
 To run historical tests alone use cargo test --release --locked --test native --
---nocapture --test-threads=1. The old resource-method CI job now selects that suite
-explicitly so it does not depend on the new controlled fixture executable.
+--nocapture --test-threads=1. The old resource-method CI job retains all original tests and skips only the new
+physical-shaped native test, so it does not depend on the controlled fixture binary.
 
 W3.1A.1 update — PARTIAL CPU METHOD, NO PHYSICAL HARNESS
 

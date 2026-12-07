@@ -361,8 +361,8 @@ stalled-handshake cleanup rerun separately, without altering the research schema
 No hosted fixture is required to meet W2's resource ceilings: their work differs.
 
 The inherited test file/CPU characterization/assessment behavior remain unchanged.
-Original historical method CI selects --test native explicitly so the new binary
-fixture is not required by that old opted-in job. The new job compiles its standalone
+Original historical method CI retains its arithmetic/native tests and skips only the
+new physical-shaped native test, so it does not require the new binary fixture. The new job compiles its standalone
 synthetic fixture explicitly; Cargo/packaging never distributes that fixture.
 
 Exploratory failures are retained as failures:
