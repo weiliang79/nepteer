@@ -1,4 +1,7 @@
-//! W3.1A method investigation. No physical launcher is admitted until native evidence passes.
+//! Independent fixed-target resource observer; historical research remains separate.
+pub mod contract;
+#[cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))]
+pub mod windows;
 pub fn combined_cpu(user: u64, kernel: u64) -> Option<u64> {
     user.checked_add(kernel)
 }

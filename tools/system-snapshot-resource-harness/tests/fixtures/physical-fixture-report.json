@@ -1,0 +1,300 @@
+{
+  "schema": "nepteer.system-snapshot-diagnostic.v1",
+  "revision": "b41e1287a859bfdcb946138bba420d9232be05ca",
+  "target": "x86_64-pc-windows-msvc",
+  "request": {
+    "source": {
+      "backend": "WindowsDiagnosticV1",
+      "identity": "1",
+      "generation": "1"
+    },
+    "sequence": "1",
+    "started": "0"
+  },
+  "outcome": "Success",
+  "exit_code": 0,
+  "families": [
+    {
+      "family": "Physical",
+      "status": "acquired_semantics_in_measurements",
+      "started_ms": "1",
+      "observed_ms": "1",
+      "completed_ms": "1",
+      "native_error": null
+    },
+    {
+      "family": "Commit",
+      "status": "acquired_semantics_in_measurements",
+      "started_ms": "1",
+      "observed_ms": "1",
+      "completed_ms": "1",
+      "native_error": null
+    },
+    {
+      "family": "Topology",
+      "status": "acquired_semantics_in_measurements",
+      "started_ms": "1",
+      "observed_ms": "1",
+      "completed_ms": "1",
+      "native_error": null
+    },
+    {
+      "family": "Uptime",
+      "status": "acquired_semantics_in_measurements",
+      "started_ms": "1",
+      "observed_ms": "1",
+      "completed_ms": "1",
+      "native_error": null
+    }
+  ],
+  "measurements": {
+    "MEM01": {
+      "unit": "bytes",
+      "view": {
+        "availability": "Current",
+        "age_ms": "0",
+        "observation": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "value": { "synthetic_fixture": true }
+        },
+        "latest": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "error": null
+        }
+      }
+    },
+    "MEM02": {
+      "unit": "bytes",
+      "view": {
+        "availability": "Current",
+        "age_ms": "0",
+        "observation": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "value": { "synthetic_fixture": true }
+        },
+        "latest": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "error": null
+        }
+      }
+    },
+    "MEM03": {
+      "unit": "bytes",
+      "view": {
+        "availability": "Current",
+        "age_ms": "0",
+        "observation": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "value": { "synthetic_fixture": true }
+        },
+        "latest": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "error": null
+        }
+      }
+    },
+    "MEM04": {
+      "unit": "hundredths_percent_truncated",
+      "view": {
+        "availability": "Current",
+        "age_ms": "0",
+        "observation": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "value": { "synthetic_fixture": true }
+        },
+        "latest": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "error": null
+        }
+      }
+    },
+    "MEM05": {
+      "unit": "bytes_charge_and_limit",
+      "view": {
+        "availability": "Current",
+        "age_ms": "0",
+        "observation": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "value": { "synthetic_fixture": true }
+        },
+        "latest": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "error": null
+        }
+      }
+    },
+    "CPU03": {
+      "unit": "group_aware_membership",
+      "view": {
+        "availability": "Current",
+        "age_ms": "0",
+        "observation": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "value": { "synthetic_fixture": true }
+        },
+        "latest": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "error": null
+        }
+      }
+    },
+    "SYS01": {
+      "unit": "milliseconds",
+      "view": {
+        "availability": "Current",
+        "age_ms": "0",
+        "observation": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "value": { "synthetic_fixture": true }
+        },
+        "latest": {
+          "request": {
+            "source": {
+              "backend": "WindowsDiagnosticV1",
+              "identity": "1",
+              "generation": "1"
+            },
+            "sequence": "1",
+            "started": "0"
+          },
+          "observed": "1",
+          "completed": "1",
+          "error": null
+        }
+      }
+    }
+  },
+  "published_ms": "1",
+  "completed_ms": "1",
+  "cleanup": "all_adapters_returned_buffers_released_owner_closed"
+}
