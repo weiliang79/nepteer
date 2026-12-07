@@ -165,7 +165,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       inputs.validate_resource_method == true &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/w31a-resource-measurement-harness')
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/w31a-resource-measurement-harness' || github.ref == 'refs/heads/feat/w31a1-cpu-budget-harness-completion')
     runs-on: windows-latest
     timeout-minutes: 10
     defaults:
@@ -181,13 +181,29 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: tools/system-snapshot-resource-harness -> target
+      - name: Fetch complete locked standalone graph for offline inventory
+        run: cargo fetch --locked
       - run: cargo fmt -- --check
       - run: cargo clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Clear generated investigation evidence from restored cache
+        shell: pwsh
+        run: |
+          foreach ($file in @('fixture-evidence.json', 'method-assessment.json', 'dependency-inventory.json', 'cpu-characterization.json')) {
+            $path = Join-Path 'target' $file
+            if (Test-Path $path) { Remove-Item -LiteralPath $path }
+          }
       - name: Native retained-handle experiments (test executable children only)
-        run: cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture
+        run: cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture --test-threads=1
       - name: Assess native method evidence without claiming physical readiness
         shell: pwsh
         run: ./assess-evidence.ps1
+      - name: Exact CPU characterization (no physical budget fitting)
+        shell: pwsh
+        run: |
+          python -m unittest test_characterize_cpu.py
+          if ($LASTEXITCODE -ne 0) { throw 'CPU analysis tests failed' }
+          python characterize_cpu.py
+          if ($LASTEXITCODE -ne 0) { throw 'CPU characterization failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -197,3 +213,4 @@ jobs:
             tools/system-snapshot-resource-harness/target/fixture-evidence.json
             tools/system-snapshot-resource-harness/target/method-assessment.json
             tools/system-snapshot-resource-harness/target/dependency-inventory.json
+            tools/system-snapshot-resource-harness/target/cpu-characterization.json
