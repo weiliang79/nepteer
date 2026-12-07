@@ -202,3 +202,20 @@ New local checks passed: root pnpm format:check, typecheck, lint, test (199 fron
 Byte comparison against starting main found all 170 baseline files outside planned edits unchanged. This includes all 28 historical decisions, W1/W2 implementation/tests/lockfile, production source/dependencies/bindings/manifests, screenshots and license texts. The intentional standalone source/feature and guarded workflow additions are excluded from that preservation claim. All 192 local Markdown paths/anchors in the seven updated guidance files and new decision record resolved before delivery. Full workflow/source/diff review and git diff --check were performed.
 
 Local Windows native fixtures, NSIS packaging and actual Windows executable verification require the separately dispatched exact-commit Windows CI; results are reported with delivery. Hosted optional macOS/probe workflows, local native macOS packaging, physical calibration, W2 rebuild/acquisition, Steam Deck testing and all later admission stages are not run/outside scope. No test total is inferred from historical baseline counts.
+
+## 25. First native validation and corrected inventory precondition
+
+At source `f73f4772d99889c4b918806d1d8b54c1886e412f`, [run 47746382235](https://github.com/weiliang79/nepteer/actions/runs/47746382235) passed native Windows formatting, Clippy, one portable Rust arithmetic test and three native parent tests (one child entry intentionally ignored by the parent). All 19 measured children and the separate stalled-child cleanup completed. The later evidence-assessment step failed solely at `cargo metadata --locked --offline`: proc-macro2 1.0.107 had not been fetched, since the fixture compilation did not require the full metadata graph. CPU characterization was consequently skipped in CI; it was reproduced locally from the preserved raw archive. The failure is retained, not represented as a successful job.
+
+The two-file failure [artifact 16028232030](https://github.com/weiliang79/nepteer/actions/runs/47746382235/artifacts/16028232030) contains fixture-evidence.json and method-assessment.json, 2,851 bytes, SHA-256 `11f2106a21d6ff5667a7aaad3e537ee7cf9f11efd7e6dca248f80bd57b0c4507`; downloaded size/hash/inventory/CRC verified. It is incomplete investigation evidence, not a distribution. Every completed observation is retained.
+
+| New native fixture level | Count | Minimum cycles | Median cycles | Maximum cycles | Exact spread/median |
+| ------------------------ | ----: | -------------: | ------------: | -------------: | ------------------- |
+| Minimal                  |     5 |       13656551 |      13673172 |       13900556 | 81335/4557724       |
+| 1M operations            |     3 |       17123067 |      17521357 |       17635541 | 512474/17521357     |
+| 20M operations           |     3 |       75459062 |      75674949 |       77005032 | 1545970/75674949    |
+| 100M operations          |     3 |      320449530 |     321194025 |      321440972 | 991442/321194025    |
+
+All adjacent observed ranges were disjoint in this run too. Minimal accounted times were `0,0,0,156250,0` ticks, despite all nonzero cycle counts. Long-level absolute counts differ from the historical runner observations; neither set is physical calibration. Touched/released/post-exit working sets were 21,258,240 / 4,485,120 / 32,768 bytes, retained peak 21,262,336; full/reduced queries agreed. Native invalid-handle queries preserved error 6. Fixed stdout/stderr and exit 7 were preserved; forced cleanup was a separate test, never an eligible acceptance observation.
+
+The narrow correction adds `cargo fetch --locked` before offline inventory so the complete unchanged dependency graph is available independently of runner cache contents. No source/dependency version, lockfile, counter threshold or fixture count is changed to obtain a pass. Exact-final CI and archive identities follow in the delivery report; this exploratory evidence remains identified separately.
