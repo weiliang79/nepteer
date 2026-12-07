@@ -185,9 +185,15 @@ jobs:
       - run: cargo clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
       - name: Native retained-handle experiments (test executable children only)
         run: cargo test --release --locked --target x86_64-pc-windows-msvc -- --nocapture
+      - name: Assess native method evidence without claiming physical readiness
+        shell: pwsh
+        run: ./assess-evidence.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: W31A-method-evidence-${{ github.sha }}
           if-no-files-found: error
-          path: tools/system-snapshot-resource-harness/target/fixture-evidence.json
+          path: |
+            tools/system-snapshot-resource-harness/target/fixture-evidence.json
+            tools/system-snapshot-resource-harness/target/method-assessment.json
+            tools/system-snapshot-resource-harness/target/dependency-inventory.json

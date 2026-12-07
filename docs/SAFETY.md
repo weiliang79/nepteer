@@ -12,7 +12,17 @@ Future milestones retain relevant local and standard application checks, exact-c
 
 Step 6D historical Decision C remains correct under its original architecture. [Step 6D.1 research](decisions/step-6d1-hardware-monitoring-architecture.md) selects **Decision B — Credible architecture, conditional feasibility** for an optional isolated .NET monitoring helper with an ordinary-user main application. LibreHardwareMonitorLib 0.9.6 / official PawnIO 2.2.0 / embedded modules 0.2.2 are researched candidates, not adopted dependencies. Driver security/provenance, protection compatibility, minimum CPU initialization, failure semantics, intended-client authentication and complete consumer licensing remain gates. No prototype or physical execution is authorized. Production CPU/GPU temperature and measured fan RPM remain unavailable with false capabilities; asInvoker/uiAccess=false, v0.5.0-alpha.2 and all battery/controller/lifecycle contracts remain unchanged.
 
-## Current milestone — W3 physical acceptance evidence (P2)
+## Current milestone — W3.1A resource measurement investigation
+
+The [W3.1A method and budget review](decisions/w31a-p08-resource-measurement-harness.md) follows verified W3 PR #39 / main `55d56d7866db7f76a0b9d16768637df237b5d3f7`, successful actual main-push CI [47729758411](https://github.com/weiliang79/nepteer/actions/runs/47729758411). W3 remains qualified documentation closure; **P08, full physical acceptance and W4 remain unresolved**.
+
+The isolated `tools/system-snapshot-resource-harness/` workspace currently contains controlled test-only Windows accounting experiments. Retained-handle peak working set is experimentally available on the tested runner; CPU-time effective precision does not establish suitability for the proposed 5/10 ms budget. **Partial method only: no physical launcher or W3.1B executable artifact is admitted.** Existing W2 and production behavior/dependencies remain unchanged. No live W2 acquisition or physical execution is authorized in W3.1A.
+
+Budget proposal v0.1 awaits owner approval. First resolve the CPU evidence requirement and complete/validate any physical harness; separately authorize W3.1B execution using a reviewed exact artifact and approved procedure/budgets. W3.1C must independently assess resulting physical evidence before formal P08 disposition; W4 requires separate admission and authorization. Preserve all independent backend rights/trust/physical/control gates and battery/controller/QAM/lifecycle contracts. Commit/push and opt-in fixture CI on `feat/w31a-resource-measurement-harness` are authorized; no automatic PR, merge or release.
+
+Exactly one recommended next action: **Review the CPU precision blocker and proposed budgets before admitting a physical harness or authorizing W3.1B.**
+
+## Historical W3 — Physical acceptance evidence (P2)
 
 The [W3 assessment and evidence ledger](decisions/w3-steam-deck-physical-acceptance.md) independently reviews the owner's December 7, 2026 Steam Deck LCD / Windows 11 evidence: all 43 archive members and both separate screenshots, ten successful native reports, 70 valid capability observations and 40 successful acquisition families. Exact memory arithmetic, single-group topology, uptime progression and fresh standalone acquisition after owner-attested sleep/resume are corroborated. W2 [PR #38](https://github.com/weiliang79/nepteer/pull/38) merged at `9665807c72afee900048814da0e68bdaa90bc6ab`; actual main-push [Desktop CI 47670369046](https://github.com/weiliang79/nepteer/actions/runs/47670369046) succeeded. Its tree equals reviewed diagnostic source `b41e1287a859bfdcb946138bba420d9232be05ca`.
 

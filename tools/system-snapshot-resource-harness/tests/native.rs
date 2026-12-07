@@ -4,18 +4,21 @@
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Read, Write},
-    os::windows::io::AsRawHandle,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     process::{Child, Command, Stdio},
     time::Instant,
 };
 use windows_sys::Win32::{
-    Foundation::{GetLastError, FILETIME, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    Foundation::{DuplicateHandle, GetLastError, FILETIME, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
     System::{
         Memory::{VirtualAlloc, VirtualFree, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE},
         ProcessStatus::{
             K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
         },
-        Threading::{GetExitCodeProcess, GetProcessTimes, WaitForSingleObject},
+        Threading::{
+            GetCurrentProcess, GetExitCodeProcess, GetProcessTimes, WaitForSingleObject,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        },
         WindowsProgramming::QueryProcessCycleTime,
     },
 };
@@ -116,9 +119,14 @@ fn fixture_child() {
     let mode = std::env::var("NEPTEER_W31A_FIXTURE").unwrap();
     match mode.as_str() {
         "minimal" => println!("W31A:done"),
-        "cpu" => {
+        "cpu_short" | "cpu" | "cpu_long" => {
+            let iterations = match mode.as_str() {
+                "cpu_short" => 1_000_000,
+                "cpu" => 20_000_000,
+                _ => 100_000_000,
+            };
             let mut n = 1u64;
-            for i in 0..20_000_000u64 {
+            for i in 0..iterations {
                 n = std::hint::black_box(n.wrapping_mul(6364136223846793005).wrapping_add(i));
             }
             println!("W31A:cpu:{n}");
@@ -198,6 +206,25 @@ fn observe(mode: &str) -> Value {
     assert_eq!(wait, WAIT_OBJECT_0);
     let observed_ns = start.elapsed().as_nanos().to_string();
     let after_exit = counters(h);
+    let mut restricted = std::ptr::null_mut();
+    // SAFETY: duplicate only our retained child handle into this process; no inheritance.
+    assert_ne!(
+        unsafe {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                h,
+                GetCurrentProcess(),
+                &mut restricted,
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                0,
+            )
+        },
+        0
+    );
+    // SAFETY: successful DuplicateHandle transfers one owned handle, closed by OwnedHandle.
+    let restricted = unsafe { OwnedHandle::from_raw_handle(restricted) };
+    let limited_after_exit = counters(restricted.as_raw_handle() as HANDLE);
     let mut code = 0;
     // SAFETY: signaled retained process handle and writable u32.
     assert_ne!(unsafe { GetExitCodeProcess(h, &mut code) }, 0);
@@ -216,7 +243,7 @@ fn observe(mode: &str) -> Value {
     assert_eq!(child.0.wait().unwrap().code().unwrap() as u32, code);
     assert_eq!(code, if mode == "nonzero" { 7 } else { 0 });
     json!({"fixture":mode,"creation_return_ns":created_ns,"termination_observed_ns":observed_ns,
-        "external_exit_code":code,"in_flight":in_flight,"after_exit":after_exit,
+        "limited_after_exit":limited_after_exit,"external_exit_code":code,"in_flight":in_flight,"after_exit":after_exit,
         "stdout":captured,"stderr":String::from_utf8(stderr).unwrap(),"cleanup":"termination_confirmed_owned_handle_released_on_drop"})
 }
 #[test]
@@ -235,7 +262,12 @@ fn retained_handle_experiment() {
     for _ in 0..5 {
         reports.push(observe("minimal"));
     }
-    for mode in ["cpu", "memory", "memory_short", "nonzero"] {
+    for _ in 0..3 {
+        for mode in ["cpu_short", "cpu", "cpu_long", "memory_short"] {
+            reports.push(observe(mode));
+        }
+    }
+    for mode in ["memory", "nonzero"] {
         reports.push(observe(mode));
     }
     let evidence = json!({"schema":"nepteer.w31a-fixture-investigation.v1",
