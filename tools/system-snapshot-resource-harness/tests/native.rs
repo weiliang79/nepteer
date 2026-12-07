@@ -171,7 +171,7 @@ fn observe(mode: &str) -> Value {
     let created_ns = start.elapsed().as_nanos().to_string();
     let mut child = OwnedChild(child);
     let h = child.0.as_raw_handle() as HANDLE;
-    let mut stdout = BufReader::new(child.0.stdout.take().unwrap());
+    let mut stdout = BufReader::new(child.0.stdout.take().unwrap().take(4097));
     let mut captured = String::new();
     let mut in_flight = Vec::new();
     // All fixture output is <1 KiB per stream. Reader threads are unnecessary;
@@ -228,7 +228,7 @@ fn observe(mode: &str) -> Value {
     let mut code = 0;
     // SAFETY: signaled retained process handle and writable u32.
     assert_ne!(unsafe { GetExitCodeProcess(h, &mut code) }, 0);
-    stdout.take(4097).read_to_string(&mut captured).unwrap();
+    stdout.read_to_string(&mut captured).unwrap();
     assert!(captured.len() <= 4096);
     let mut stderr = Vec::new();
     child
@@ -283,4 +283,22 @@ fn retained_handle_experiment() {
     )
     .unwrap();
     println!("{}", serde_json::to_string(&evidence).unwrap());
+}
+
+#[test]
+fn zero_units_and_large_values_are_explicit() {
+    assert_eq!(
+        metric(0, "100ns")["state"],
+        "returned_zero_semantics_require_review"
+    );
+    assert_eq!(metric(0, "100ns")["value"], "0");
+    assert_eq!(metric(u64::MAX, "cycles")["value"], u64::MAX.to_string());
+    assert_eq!(
+        ticks(FILETIME {
+            dwHighDateTime: 1,
+            dwLowDateTime: 3
+        }),
+        4294967299
+    );
+    assert!(nepteer_system_snapshot_resource_harness::combined_cpu(u64::MAX, 1).is_none());
 }

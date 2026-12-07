@@ -12,6 +12,13 @@ foreach ($r in $e.reports) {
   if ($r.after_exit.memory.peak_working_set.value -ne $r.limited_after_exit.memory.peak_working_set.value) {
     throw 'Full/limited-handle peak differs after termination'
   }
+  foreach ($field in @('user','kernel','total')) {
+    if ($r.after_exit.cpu.$field.value -ne $r.limited_after_exit.cpu.$field.value) { throw 'CPU changed between retained handles' }
+  }
+  if ($r.after_exit.cycles.value -ne $r.limited_after_exit.cycles.value) { throw 'Cycles changed after termination' }
+  if ($r.fixture -ne 'nonzero' -and $r.stderr -ne "W31A:stderr`n") { throw 'Controlled stderr not preserved' }
+  if ($r.fixture -in @('minimal','memory_short') -and $r.stdout -notmatch 'W31A:done') { throw 'Controlled stdout missing' }
+  if ($r.fixture -like 'cpu*' -and $r.stdout -notmatch 'W31A:cpu:[0-9]+') { throw 'CPU observable result missing' }
   if ($r.cleanup -ne 'termination_confirmed_owned_handle_released_on_drop') { throw 'Cleanup not confirmed' }
 }
 $minimal = @($e.reports | Where-Object fixture -eq 'minimal')
